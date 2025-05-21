@@ -238,12 +238,13 @@ def main():
             st.markdown("---")
             st.markdown("<h2 style='text-align: center; color: #1E88E5; background-color: #f0f8ff; padding: 10px; border-radius: 5px;'>🔽 DOWNLOAD READY 🔽</h2>", unsafe_allow_html=True)
             
-            # Convert DataFrame to Excel bytes
-            excel_bytes = io.BytesIO()
-            transformed_df.to_excel(excel_bytes, index=False, sheet_name='Master Bubble Format', engine='openpyxl')
+            # First, save the file to a temporary location
+            temp_file_path = "PreSalOutput.xls"
+            transformed_df.to_excel(temp_file_path, index=False, sheet_name='Master Bubble Format', engine='openpyxl')
             
-            # Create a highly visible download button
-            excel_bytes.seek(0)
+            # Read the file binary data
+            with open(temp_file_path, "rb") as file:
+                file_data = file.read()
             
             # Use a container with custom styling
             download_container = st.container()
@@ -255,12 +256,14 @@ def main():
                 
                 col1, col2, col3 = st.columns([1, 2, 1])
                 with col2:
+                    # Create a clearer download button with a more prominent styling
                     download_button = st.download_button(
                         label="DOWNLOAD PreSalOutput.xls",
-                        data=excel_bytes,
+                        data=file_data,
                         file_name="PreSalOutput.xls",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        mime="application/vnd.ms-excel",
                         use_container_width=True,
+                        key="download_button"
                     )
                 
                 st.markdown("<p style='font-style: italic; margin-top: 10px;'>The file is formatted according to the Master Bubble Order Entry pattern</p>", unsafe_allow_html=True)
