@@ -1,8 +1,13 @@
 import streamlit as st
 import pandas as pd
 import io
-from excel_transformer import ExcelTransformer
-from utils import preview_dataframe, get_download_link
+import os
+from excel_parser import (
+    get_receptacle_list,
+    analyze_excel_file,
+    analyze_master_bubble_lookup,
+    transform_to_master_bubble
+)
 
 st.set_page_config(
     page_title="Excel Master Bubble Format Transformer",
@@ -14,79 +19,189 @@ def main():
     st.title("Excel Master Bubble Format Transformer")
     
     st.markdown("""
-    This application helps you transform Excel files into the Master Bubble Format.
-    Upload one or multiple Excel files, preview the transformation, and download the result.
+    This application helps you transform Excel files containing receptacle information into the standardized Master Bubble Format.
+    Upload one or multiple Excel files, identify receptacle numbers, and download the transformed results.
     """)
     
-    # File upload section
+    # Sidebar for selection of pre-loaded example files
+    st.sidebar.header("Example Files")
+    example_files_dir = "attached_assets"
+    
+    if os.path.exists(example_files_dir):
+        example_files = [f for f in os.listdir(example_files_dir) if f.endswith('.xlsx')]
+        selected_examples = st.sidebar.multiselect(
+            "Select example files to process",
+            example_files,
+            help="These are pre-loaded example files in the attached_assets directory"
+        )
+    else:
+        selected_examples = []
+        st.sidebar.warning("Example files directory not found")
+    
+    # File upload section for custom files
     st.header("Upload Excel Files")
+    st.markdown("Upload your own Excel files or use the example files from the sidebar.")
+    
     uploaded_files = st.file_uploader(
         "Upload Excel (.xlsx) files",
         type=["xlsx"],
         accept_multiple_files=True
     )
     
-    if not uploaded_files:
-        st.info("Please upload one or more Excel files to begin transformation.")
+    # Combine uploaded and selected example files
+    all_files = []
+    
+    # Add uploaded files
+    if uploaded_files:
+        all_files.extend(uploaded_files)
+    
+    # Add selected example files
+    for example_file in selected_examples:
+        file_path = os.path.join(example_files_dir, example_file)
+        all_files.append(file_path)
+    
+    if not all_files:
+        st.info("Please upload one or more Excel files or select example files to begin transformation.")
         return
     
-    transformer = ExcelTransformer()
+    # Master Bubble Lookup
+    st.header("Master Bubble Format Configuration")
     
-    # Process each uploaded file
-    st.header("File Processing")
+    master_bubble_path = os.path.join(example_files_dir, "MasterBubbleUpLookup.xlsx")
     
-    transformed_data = {}
+    if os.path.exists(master_bubble_path):
+        st.success("Master Bubble Lookup file found")
+        master_bubble_format = analyze_master_bubble_lookup(master_bubble_path)
+    else:
+        st.warning("Master Bubble Lookup file not found. Using default format.")
+        master_bubble_format = {
+            'column_structure': [
+                'Receptacle', 'Description', 'Voltage', 'Amperage', 
+                'Phase', 'Source File', 'Source Sheet', 'Additional Info'
+            ],
+            'receptacle_mapping': {}
+        }
     
-    for uploaded_file in uploaded_files:
-        st.subheader(f"Processing: {uploaded_file.name}")
+    # Get the list of receptacle patterns to search for
+    receptacle_patterns = get_receptacle_list()
+    
+    # Add option for users to filter receptacles or add custom ones
+    st.subheader("Receptacle Patterns")
+    st.markdown("These are the receptacle patterns that will be searched for in the Excel files.")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        receptacle_patterns_text = st.text_area(
+            "Modify receptacle patterns if needed (one per line):",
+            value="\n".join(receptacle_patterns),
+            height=300
+        )
+        receptacle_patterns = [p.strip() for p in receptacle_patterns_text.split("\n") if p.strip()]
+    
+    with col2:
+        st.markdown("### Common Receptacle Patterns:")
+        st.markdown("""
+        - 460C9W, 460R9W
+        - 530C6W, 530R6W
+        - 560C6W, 560C9W
+        - L5-20R, L5-30R, L6-15R, etc.
+        - CS8264C, CS8364C, etc.
+        """)
+    
+    # Process each file
+    st.header("Analysis and Transformation")
+    
+    if st.button("Analyze Files"):
+        if not receptacle_patterns:
+            st.error("Please enter at least one receptacle pattern to search for.")
+            return
         
-        # Create two columns for original and transformed data
-        col1, col2 = st.columns(2)
+        all_results = {}
         
-        try:
-            # Read the Excel file
-            df_original = pd.read_excel(uploaded_file)
-            
-            with col1:
-                st.write("Original Data:")
-                preview_dataframe(df_original)
-            
-            # Transform the data
-            df_transformed = transformer.transform(df_original)
-            
-            with col2:
-                st.write("Transformed Data (Master Bubble Format):")
-                preview_dataframe(df_transformed)
-            
-            # Store the transformed dataframe for later download
-            transformed_data[uploaded_file.name] = df_transformed
-            
-            st.success(f"Successfully transformed {uploaded_file.name}")
-            
-        except Exception as e:
-            st.error(f"Error processing {uploaded_file.name}: {str(e)}")
-    
-    # Download section
-    if transformed_data:
-        st.header("Download Transformed Files")
+        # Progress bar for processing files
+        progress_bar = st.progress(0)
+        status_text = st.empty()
         
-        for filename, df in transformed_data.items():
-            # Generate a new filename with "bubble_format_" prefix
-            new_filename = f"bubble_format_{filename}"
+        for i, file in enumerate(all_files):
+            status_text.text(f"Processing file {i+1}/{len(all_files)}")
+            
+            try:
+                # Get file path or read from uploaded file
+                if isinstance(file, str):  # Example file path
+                    file_path = file
+                    file_name = os.path.basename(file_path)
+                    results = analyze_excel_file(file_path, receptacle_patterns)
+                else:  # Uploaded file
+                    file_name = file.name
+                    # Save to temporary file for processing
+                    with open(f"temp_{file_name}", "wb") as f:
+                        f.write(file.getvalue())
+                    results = analyze_excel_file(f"temp_{file_name}", receptacle_patterns)
+                    # Clean up temp file
+                    if os.path.exists(f"temp_{file_name}"):
+                        os.remove(f"temp_{file_name}")
+                
+                # Add results to all_results
+                for receptacle, data in results.items():
+                    if receptacle not in all_results:
+                        all_results[receptacle] = []
+                    all_results[receptacle].extend(data)
+                
+                # Update progress
+                progress_bar.progress((i + 1) / len(all_files))
+                
+            except Exception as e:
+                st.error(f"Error processing {file_name}: {str(e)}")
+        
+        # Clear progress indicators
+        progress_bar.empty()
+        status_text.empty()
+        
+        # Display results
+        if all_results:
+            st.success(f"Analysis complete! Found data for {len(all_results)} different receptacle types.")
+            
+            # Transform to Master Bubble Format
+            transformed_df = transform_to_master_bubble(all_results, master_bubble_format)
+            
+            # Display the transformed data
+            st.subheader("Transformed Data (Master Bubble Format)")
+            st.dataframe(transformed_df)
+            
+            # Download link for the transformed data
+            st.subheader("Download Transformed Data")
             
             # Convert DataFrame to Excel bytes
             excel_bytes = io.BytesIO()
             with pd.ExcelWriter(excel_bytes, engine='openpyxl') as writer:
-                df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
+                transformed_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
             
-            # Generate download link
-            download_link = get_download_link(excel_bytes, new_filename)
-            st.markdown(f"Download {new_filename}: {download_link}", unsafe_allow_html=True)
-        
-        # Batch download option for all files
-        if len(transformed_data) > 1:
-            st.subheader("Batch Download")
-            st.write("Coming soon: Option to download all transformed files as a single ZIP archive.")
+            # Create download button for the Excel file
+            excel_bytes.seek(0)
+            st.download_button(
+                label="Download Excel File",
+                data=excel_bytes,
+                file_name="master_bubble_format_transformed.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+            
+            # Display details for each receptacle type
+            st.subheader("Detailed Results by Receptacle Type")
+            
+            for receptacle, data in all_results.items():
+                with st.expander(f"{receptacle} ({len(data)} occurrences)"):
+                    for i, item in enumerate(data):
+                        st.markdown(f"**Source:** {item.get('_source_file', 'Unknown file')}, Sheet: {item.get('_source_sheet', 'Unknown sheet')}")
+                        
+                        # Create a clean DataFrame for display (remove special fields)
+                        display_data = {k: v for k, v in item.items() if not k.startswith('_')}
+                        st.dataframe(pd.DataFrame([display_data]))
+                        
+                        if i < len(data) - 1:
+                            st.markdown("---")
+        else:
+            st.warning("No receptacle patterns were found in the uploaded files.")
 
 if __name__ == "__main__":
     main()
