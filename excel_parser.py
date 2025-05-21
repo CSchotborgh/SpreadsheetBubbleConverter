@@ -120,17 +120,9 @@ def analyze_excel_file(file_path, receptacle_list):
                         all_results[receptacle] = []
                     
                     for row in rows:
-                        # Convert any non-string keys to strings
-                        row_dict = {}
-                        for k, v in row.items():
-                            if not isinstance(k, str):
-                                row_dict[str(k)] = v
-                            else:
-                                row_dict[k] = v
-                        
-                        row_dict['_source_sheet'] = sheet
-                        row_dict['_source_file'] = os.path.basename(file_path)
-                        all_results[receptacle].append(row_dict)
+                        row['_source_sheet'] = sheet
+                        row['_source_file'] = os.path.basename(file_path)
+                        all_results[receptacle].append(row)
             except Exception as e:
                 print(f"Error processing sheet {sheet} in {file_path}: {str(e)}")
     except Exception as e:
@@ -191,12 +183,14 @@ def transform_to_master_bubble(receptacle_data, master_bubble_format):
     Returns:
         DataFrame in Master Bubble format
     """
-    # Define Master Bubble Format columns
-    master_columns = [
-        'Receptacle Type', 'Description', 'Voltage', 'Amperage', 'Phase',
-        'Location', 'Circuit ID', 'Panel', 'Notes', 
-        'Source File', 'Source Sheet'
-    ]
+    # Initialize with the column structure from master bubble format
+    columns = master_bubble_format.get('column_structure', [])
+    if not columns:
+        # Default columns if the structure couldn't be determined
+        columns = [
+            'Receptacle', 'Description', 'Voltage', 'Amperage', 
+            'Phase', 'Source File', 'Source Sheet', 'Additional Info'
+        ]
     
     result_rows = []
     
@@ -204,10 +198,10 @@ def transform_to_master_bubble(receptacle_data, master_bubble_format):
     for receptacle, rows in receptacle_data.items():
         for row in rows:
             # Create a new row in master bubble format
-            new_row = {col: '' for col in master_columns}
+            new_row = {col: '' for col in columns}
             
             # Fill in basic information
-            new_row['Receptacle Type'] = receptacle
+            new_row['Receptacle'] = receptacle
             new_row['Source File'] = row.get('_source_file', '')
             new_row['Source Sheet'] = row.get('_source_sheet', '')
             
@@ -216,108 +210,32 @@ def transform_to_master_bubble(receptacle_data, master_bubble_format):
                 # Format like L5-20R, L6-30R
                 parts = receptacle.replace('L', '').replace('R', '').split('-')
                 if len(parts) == 2:
-                    voltage_code = parts[0]
-                    amperage = parts[1]
-                    
-                    # Map voltage code to actual voltage
-                    voltage_map = {
-                        '5': '125', '6': '250', '7': '277',
-                        '8': '480', '14': '125/250', '15': '250',
-                        '16': '480', '18': '120/208', '21': '120/208',
-                        '22': '277/480'
-                    }
-                    
-                    new_row['Voltage'] = f"{voltage_map.get(voltage_code, voltage_code)}V"
-                    new_row['Amperage'] = amperage
-                    
-                    # Determine phase based on code
-                    if voltage_code in ['5', '6', '7']:
-                        new_row['Phase'] = '1Φ'  # Single phase
-                    elif voltage_code in ['8', '15', '16']:
-                        new_row['Phase'] = '3Φ'  # Three phase
-                    elif voltage_code in ['14', '18', '21', '22']:
-                        new_row['Phase'] = '3Φ 4W'  # Three phase, 4 wire
-                    
-                    # Add description based on type
-                    new_row['Description'] = f"Locking {new_row['Voltage']} {new_row['Amperage']}A {new_row['Phase']} Receptacle"
-                    
+                    new_row['Voltage'] = f"{parts[0]}00V"
+                    new_row['Amperage'] = parts[1]
             elif receptacle.startswith('CS'):
-                # CS8264C, CS8364C format
-                if '826' in receptacle:
-                    new_row['Voltage'] = '250V'
-                    new_row['Phase'] = '3Φ'
-                elif '836' in receptacle:
-                    new_row['Voltage'] = '250V'
-                    new_row['Phase'] = '3Φ'
-                
-                # Try to extract amperage if it's in the pattern (assume last digit before letter)
-                if re.search(r'CS\d+(\d)[A-Z]', receptacle):
-                    amperage_match = re.search(r'CS\d+(\d)[A-Z]', receptacle)
-                    if amperage_match:
-                        amp_code = amperage_match.group(1)
-                        amp_map = {'3': '30', '6': '60', '9': '100'}
-                        new_row['Amperage'] = amp_map.get(amp_code, amp_code)
-                
-                new_row['Description'] = f"California Standard {new_row['Voltage']} {new_row['Amperage']}A {new_row['Phase']} Receptacle"
-                
-            elif receptacle.startswith(('460', '530', '560')):
+                # CS8264C, CS8364C - these likely have a specific format
+                new_row['Voltage'] = "200-250V"  # placeholder
+            elif receptacle.startswith('460') or receptacle.startswith('530') or receptacle.startswith('560'):
                 # 460C9W format
                 voltage = receptacle[:3]
-                config = receptacle[3:4]  # C or R
-                amperage_code = receptacle[4:5]
-                
+                amperage = receptacle[-2:-1]
                 new_row['Voltage'] = f"{voltage}V"
-                
-                # Map amperage code to actual amperage
-                amp_map = {'3': '30', '6': '60', '9': '100'}
-                new_row['Amperage'] = amp_map.get(amperage_code, amperage_code)
-                
-                # Determine phase configuration
-                if config == 'C':
-                    new_row['Phase'] = '3Φ'  # Three phase
-                    config_desc = "California"
-                elif config == 'R':
-                    new_row['Phase'] = '1Φ'  # Single phase
-                    config_desc = "Standard"
-                else:
-                    config_desc = ""
-                
-                new_row['Description'] = f"{config_desc} {new_row['Voltage']} {new_row['Amperage']}A {new_row['Phase']} Receptacle"
+                new_row['Amperage'] = amperage
             
-            # Try to extract location, circuit, panel information from the source data
+            # Add other available information from the original row
             for key, value in row.items():
-                if isinstance(key, str):
-                    key_lower = key.lower()
-                    value_str = str(value)
-                    
-                    # Skip special fields and empty values
-                    if key.startswith('_') or not value_str.strip():
-                        continue
-                        
-                    # Map fields based on their names
-                    if 'location' in key_lower or 'room' in key_lower:
-                        new_row['Location'] = value_str
-                    elif 'circuit' in key_lower or 'ckt' in key_lower:
-                        new_row['Circuit ID'] = value_str
-                    elif 'panel' in key_lower:
-                        new_row['Panel'] = value_str
-                    elif 'note' in key_lower or 'comment' in key_lower or 'description' in key_lower:
-                        new_row['Notes'] += value_str + " "
+                if key not in ('_source_file', '_source_sheet'):
+                    if 'Additional Info' in new_row:
+                        new_row['Additional Info'] += f"{key}: {value}, "
             
-            # Trim any trailing spaces in Notes
-            new_row['Notes'] = new_row['Notes'].strip()
+            # Trim trailing comma and space
+            if 'Additional Info' in new_row:
+                new_row['Additional Info'] = new_row['Additional Info'].rstrip(', ')
             
             result_rows.append(new_row)
     
-    # Create DataFrame and ensure correct column order
-    df = pd.DataFrame(result_rows)
-    
-    # Reorder columns to match master format
-    for col in master_columns:
-        if col not in df.columns:
-            df[col] = ''
-    
-    return df[master_columns]
+    # Create DataFrame
+    return pd.DataFrame(result_rows)
 
 def get_receptacle_list():
     """Return the list of common receptacle patterns to search for."""

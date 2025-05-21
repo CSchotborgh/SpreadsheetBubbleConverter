@@ -8,11 +8,6 @@ from excel_parser import (
     analyze_master_bubble_lookup,
     transform_to_master_bubble
 )
-from lookup_handler import (
-    load_master_lookup,
-    match_receptacle_to_order_entry,
-    create_merged_entry
-)
 
 st.set_page_config(
     page_title="Excel Master Bubble Format Transformer",
@@ -76,21 +71,13 @@ def main():
     
     if os.path.exists(master_bubble_path):
         st.success("Master Bubble Lookup file found")
-        # Load the Order Entry sheet for reference
-        master_lookup_df = load_master_lookup(master_bubble_path)
-        if not master_lookup_df.empty:
-            st.success("Successfully loaded Order Entry pattern from Master Bubble Lookup file")
-        else:
-            st.warning("Could not find Order Entry sheet in Master Bubble Lookup file. Using default patterns.")
         master_bubble_format = analyze_master_bubble_lookup(master_bubble_path)
     else:
         st.warning("Master Bubble Lookup file not found. Using default format.")
-        master_lookup_df = pd.DataFrame()
         master_bubble_format = {
             'column_structure': [
-                'Receptacle Type', 'Description', 'Voltage', 'Amperage', 
-                'Phase', 'Whip Length', 'Location', 'Circuit ID', 'Panel',
-                'Source File', 'Source Sheet'
+                'Receptacle', 'Description', 'Voltage', 'Amperage', 
+                'Phase', 'Source File', 'Source Sheet', 'Additional Info'
             ],
             'receptacle_mapping': {}
         }
@@ -139,9 +126,6 @@ def main():
         for i, file in enumerate(all_files):
             status_text.text(f"Processing file {i+1}/{len(all_files)}")
             
-            file_name = "unknown_file"
-            results = {}
-            
             try:
                 # Get file path or read from uploaded file
                 if isinstance(file, str):  # Example file path
@@ -149,18 +133,14 @@ def main():
                     file_name = os.path.basename(file_path)
                     results = analyze_excel_file(file_path, receptacle_patterns)
                 else:  # Uploaded file
-                    try:
-                        file_name = file.name
-                        # Save to temporary file for processing
-                        with open(f"temp_{file_name}", "wb") as f:
-                            f.write(file.getvalue())
-                        results = analyze_excel_file(f"temp_{file_name}", receptacle_patterns)
-                        # Clean up temp file
-                        if os.path.exists(f"temp_{file_name}"):
-                            os.remove(f"temp_{file_name}")
-                    except Exception as e:
-                        st.error(f"Error processing uploaded file: {str(e)}")
-                        results = {}
+                    file_name = file.name
+                    # Save to temporary file for processing
+                    with open(f"temp_{file_name}", "wb") as f:
+                        f.write(file.getvalue())
+                    results = analyze_excel_file(f"temp_{file_name}", receptacle_patterns)
+                    # Clean up temp file
+                    if os.path.exists(f"temp_{file_name}"):
+                        os.remove(f"temp_{file_name}")
                 
                 # Add results to all_results
                 for receptacle, data in results.items():
@@ -180,94 +160,31 @@ def main():
         
         # Display results
         if all_results:
-            # Bold and large success message showing the count of receptacles found
-            receptacle_count = len(all_results)
-            st.markdown(f"<h2 style='color: green; text-align: center;'>EXAMPLE Analysis complete! Found data for ({receptacle_count}) different receptacle types.</h2>", unsafe_allow_html=True)
+            st.success(f"Analysis complete! Found data for {len(all_results)} different receptacle types.")
             
-            # Transform to Master Bubble Format based on Order Entry patterns
-            merged_results = []
-            
-            # Process each found receptacle
-            for receptacle, data_rows in all_results.items():
-                # Find matching row in Master Order Entry
-                master_row = match_receptacle_to_order_entry(receptacle, master_lookup_df)
-                
-                # For each instance of this receptacle found in the source files
-                for row_data in data_rows:
-                    # Create merged entry combining Order Entry pattern with source data
-                    source_file = row_data.get('_source_file', 'Unknown')
-                    source_sheet = row_data.get('_source_sheet', 'Unknown')
-                    merged_entry = create_merged_entry(row_data, master_row, source_file, source_sheet)
-                    
-                    # Ensure Receptacle Type is set
-                    if 'Receptacle Type' not in merged_entry or not merged_entry['Receptacle Type']:
-                        merged_entry['Receptacle Type'] = receptacle
-                    
-                    merged_results.append(merged_entry)
-            
-            # Create DataFrame from merged results
-            if merged_results:
-                transformed_df = pd.DataFrame(merged_results)
-                
-                # Ensure all expected columns exist
-                expected_columns = [
-                    'Receptacle Type', 'Description', 'Voltage', 'Amperage', 
-                    'Phase', 'Whip Length', 'Location', 'Circuit ID', 'Panel',
-                    'Source File', 'Source Sheet'
-                ]
-                
-                for col in expected_columns:
-                    if col not in transformed_df.columns:
-                        transformed_df[col] = ''
-                
-                # Reorder columns to match expected format
-                transformed_df = transformed_df[expected_columns]
-            else:
-                # Create empty DataFrame with expected columns if no results found
-                transformed_df = pd.DataFrame(columns=[
-                    'Receptacle Type', 'Description', 'Voltage', 'Amperage', 
-                    'Phase', 'Whip Length', 'Location', 'Circuit ID', 'Panel',
-                    'Source File', 'Source Sheet'
-                ])
+            # Transform to Master Bubble Format
+            transformed_df = transform_to_master_bubble(all_results, master_bubble_format)
             
             # Display the transformed data
             st.subheader("Transformed Data (Master Bubble Format)")
             st.dataframe(transformed_df)
             
-            # Download section with clear attention-grabbing styling
-            st.markdown("---")
-            st.markdown("<h2 style='text-align: center; color: #1E88E5; background-color: #f0f8ff; padding: 10px; border-radius: 5px;'>🔽 DOWNLOAD READY 🔽</h2>", unsafe_allow_html=True)
+            # Download link for the transformed data
+            st.subheader("Download Transformed Data")
             
-            # First, save the file to a temporary location
-            temp_file_path = "PreSalOutput.xls"
-            transformed_df.to_excel(temp_file_path, index=False, sheet_name='Master Bubble Format', engine='openpyxl')
+            # Convert DataFrame to Excel bytes
+            excel_bytes = io.BytesIO()
+            with pd.ExcelWriter(excel_bytes, engine='openpyxl') as writer:
+                transformed_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
             
-            # Read the file binary data
-            with open(temp_file_path, "rb") as file:
-                file_data = file.read()
-            
-            # Use a container with custom styling
-            download_container = st.container()
-            with download_container:
-                st.markdown("<div style='text-align: center; padding: 20px; background-color: #e6f7ff; border-radius: 10px; border: 2px solid #1E88E5;'>", unsafe_allow_html=True)
-                
-                st.markdown("<h3 style='color: #1E88E5;'>Your transformed data is ready!</h3>", unsafe_allow_html=True)
-                st.markdown("<p>Click the button below to download your file:</p>", unsafe_allow_html=True)
-                
-                col1, col2, col3 = st.columns([1, 2, 1])
-                with col2:
-                    # Create a clearer download button with a more prominent styling
-                    download_button = st.download_button(
-                        label="DOWNLOAD PreSalOutput.xls",
-                        data=file_data,
-                        file_name="PreSalOutput.xls",
-                        mime="application/vnd.ms-excel",
-                        use_container_width=True,
-                        key="download_button"
-                    )
-                
-                st.markdown("<p style='font-style: italic; margin-top: 10px;'>The file is formatted according to the Master Bubble Order Entry pattern</p>", unsafe_allow_html=True)
-                st.markdown("</div>", unsafe_allow_html=True)
+            # Create download button for the Excel file
+            excel_bytes.seek(0)
+            st.download_button(
+                label="Download Excel File",
+                data=excel_bytes,
+                file_name="master_bubble_format_transformed.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
             
             # Display details for each receptacle type
             st.subheader("Detailed Results by Receptacle Type")
@@ -278,11 +195,7 @@ def main():
                         st.markdown(f"**Source:** {item.get('_source_file', 'Unknown file')}, Sheet: {item.get('_source_sheet', 'Unknown sheet')}")
                         
                         # Create a clean DataFrame for display (remove special fields)
-                        display_data = {}
-                        for k, v in item.items():
-                            if isinstance(k, str) and k.startswith('_'):
-                                continue
-                            display_data[k] = v
+                        display_data = {k: v for k, v in item.items() if not k.startswith('_')}
                         st.dataframe(pd.DataFrame([display_data]))
                         
                         if i < len(data) - 1:
