@@ -75,7 +75,7 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
                             # Make a copy of the row as a dictionary
                             row_dict = row.to_dict()
                             # Add source column name for reference
-                            row_dict['__matched_column'] = col
+                            row_dict['__matched_column'] = str(col)
                             row_dict['__matched_value'] = cell_value
                             
                             results[receptacle].append(row_dict)
@@ -166,10 +166,82 @@ def transform_to_master_bubble(results, all_columns):
     
     # Create DataFrame from the transformed rows
     if transformed_rows:
-        return pd.DataFrame(transformed_rows)
+        # Convert all values to strings to avoid mixed type issues
+        df = pd.DataFrame(transformed_rows)
+        for col in df.columns:
+            if col not in ['Source File', 'Source Sheet', 'Source Column']:
+                df[col] = df[col].astype(str)
+        return df
     else:
         # Create empty DataFrame with bubble columns
         return pd.DataFrame(columns=bubble_columns)
+
+def process_files(files, receptacle_patterns, progress_bar, status_text):
+    """Process a list of files to find receptacle patterns."""
+    all_results = {}
+    all_columns = set()
+    
+    for i, file in enumerate(files):
+        file_name = "Unknown file"
+        
+        try:
+            # Determine file name for display
+            if isinstance(file, str):
+                file_name = os.path.basename(file)
+            else:
+                file_name = file.name
+            
+            status_text.text(f"Processing {file_name} ({i+1}/{len(files)})")
+            
+            # Get sheet names from the file
+            sheet_names = get_sheet_names(file)
+            
+            if not sheet_names:
+                st.warning(f"No sheets found in {file_name}")
+                continue
+            
+            # Process each sheet in the file
+            for sheet_name in sheet_names:
+                try:
+                    # Read the sheet
+                    if isinstance(file, str):
+                        df = pd.read_excel(file, sheet_name=sheet_name)
+                    else:
+                        df = pd.read_excel(file, sheet_name=sheet_name)
+                    
+                    # Skip empty sheets
+                    if df.empty:
+                        continue
+                    
+                    # Find receptacles in sheet
+                    sheet_results = find_receptacles_in_sheet(df, receptacle_patterns)
+                    
+                    # Add sheet info to results
+                    for receptacle, rows in sheet_results.items():
+                        if receptacle not in all_results:
+                            all_results[receptacle] = []
+                        
+                        for row in rows:
+                            row['__source_file'] = file_name
+                            row['__source_sheet'] = sheet_name
+                            all_results[receptacle].append(row)
+                            
+                            # Add column names to the set of all columns
+                            for col in row.keys():
+                                # Only add non-special columns
+                                if not str(col).startswith('__'):
+                                    all_columns.add(str(col))
+                
+                except Exception as e:
+                    st.warning(f"Error processing sheet '{sheet_name}' in {file_name}: {str(e)}")
+            
+            # Update progress
+            progress_bar.progress((i + 1) / len(files))
+            
+        except Exception as e:
+            st.error(f"Error processing {file_name}: {str(e)}")
+    
+    return all_results, all_columns
 
 def main():
     st.title("Excel Master Bubble Format Transformer")
@@ -178,6 +250,12 @@ def main():
     This application transforms Excel files containing receptacle information into the standardized Master Bubble Format.
     Upload Excel files or select example files from the sidebar to find receptacle numbers and reformat them.
     """)
+    
+    # Initialize session state for persisting data between reruns
+    if 'processed' not in st.session_state:
+        st.session_state.processed = False
+        st.session_state.transformed_df = None
+        st.session_state.all_results = None
     
     # Sidebar for selection of pre-loaded example files
     st.sidebar.header("Example Files")
@@ -225,170 +303,127 @@ def main():
         if os.path.exists(file_path):
             all_files.append(file_path)
     
-    # Process button
-    if st.button("Transform Files"):
+    # Display a reset button if already processed
+    col1, col2 = st.columns([1, 3])
+    with col1:
+        if st.session_state.processed:
+            if st.button("Start New Transformation"):
+                st.session_state.processed = False
+                st.session_state.transformed_df = None
+                st.session_state.all_results = None
+                st.rerun()
+    
+    # Process button - only show if not already processed
+    with col2:
+        process_clicked = False
+        if not st.session_state.processed:
+            process_clicked = st.button("Transform Files")
+    
+    # Process files if button clicked
+    if process_clicked:
         if not all_files:
             st.warning("Please upload Excel files or select example files to begin transformation.")
-            return
-            
-        if not receptacle_patterns:
+        elif not receptacle_patterns:
             st.warning("Please enter at least one receptacle pattern to search for.")
-            return
-        
-        # Show progress
-        progress_bar = st.progress(0)
-        status_text = st.empty()
-        
-        # Collect results from all files
-        all_results = {}
-        all_columns = set()
-        
-        # Process each file
-        for i, file in enumerate(all_files):
-            file_name = "Unknown file"
-            
-            try:
-                # Determine file name for display
-                if isinstance(file, str):
-                    file_name = os.path.basename(file)
-                else:
-                    file_name = file.name
-                
-                status_text.text(f"Processing {file_name} ({i+1}/{len(all_files)})")
-                
-                # Get sheet names from the file
-                sheet_names = get_sheet_names(file)
-                
-                if not sheet_names:
-                    st.warning(f"No sheets found in {file_name}")
-                    continue
-                
-                # Process each sheet in the file
-                for sheet_name in sheet_names:
-                    try:
-                        # Read the sheet
-                        if isinstance(file, str):
-                            df = pd.read_excel(file, sheet_name=sheet_name)
-                        else:
-                            df = pd.read_excel(file, sheet_name=sheet_name)
-                        
-                        # Skip empty sheets
-                        if df.empty:
-                            continue
-                        
-                        # Find receptacles in sheet
-                        sheet_results = find_receptacles_in_sheet(df, receptacle_patterns)
-                        
-                        # Add sheet info to results
-                        for receptacle, rows in sheet_results.items():
-                            if receptacle not in all_results:
-                                all_results[receptacle] = []
-                            
-                            for row in rows:
-                                row['__source_file'] = file_name
-                                row['__source_sheet'] = sheet_name
-                                all_results[receptacle].append(row)
-                                
-                                # Add column names to the set of all columns
-                                for col in row.keys():
-                                    # Only add non-special columns
-                                    if not str(col).startswith('__'):
-                                        all_columns.add(str(col))
-                    
-                    except Exception as e:
-                        st.warning(f"Error processing sheet '{sheet_name}' in {file_name}: {str(e)}")
-                
-                # Update progress
-                progress_bar.progress((i + 1) / len(all_files))
-                
-            except Exception as e:
-                st.error(f"Error processing {file_name}: {str(e)}")
-        
-        # Clear progress
-        progress_bar.empty()
-        status_text.empty()
-        
-        # Report results
-        if all_results:
-            total_matches = sum(len(rows) for rows in all_results.values())
-            st.success(f"Found {total_matches} matches for {len(all_results)} different receptacle types.")
-            
-            # Create the transformed data in Master Bubble Format
-            transformed_df = transform_to_master_bubble(all_results, all_columns)
-            
-            # Display the transformed data
-            st.header("Transformed Data (Master Bubble Format)")
-            st.dataframe(transformed_df)
-            
-            # Save and provide download buttons for the transformed data
-            if not transformed_df.empty:
-                # Create BytesIO objects for both download options
-                master_buffer = io.BytesIO()
-                presal_buffer = io.BytesIO()
-                
-                # Clean the DataFrame: convert all columns to string type
-                # to avoid mixed type errors during export
-                clean_df = transformed_df.copy()
-                for col in clean_df.columns:
-                    if col not in ['Source File', 'Source Sheet', 'Source Column']:
-                        clean_df[col] = clean_df[col].astype(str)
-                
-                # Write to the master buffer
-                with pd.ExcelWriter(master_buffer, engine='openpyxl') as writer:
-                    clean_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
-                
-                # Write to the PreSalOutputInfo buffer
-                with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
-                    clean_df.to_excel(writer, index=False, sheet_name='PreSal Output Info')
-                
-                # Reset buffer positions
-                master_buffer.seek(0)
-                presal_buffer.seek(0)
-                
-                # Create download buttons side by side
-                col1, col2 = st.columns(2)
-                
-                with col1:
-                    st.download_button(
-                        label="Download Master Bubble Format",
-                        data=master_buffer,
-                        file_name="master_bubble_format.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    )
-                
-                with col2:
-                    st.download_button(
-                        label="Download PreSalOutputInfo",
-                        data=presal_buffer,
-                        file_name="PreSalOutputInfo.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    )
-            
-            # Show details for each receptacle
-            st.header("Detailed Results by Receptacle Type")
-            
-            for receptacle, rows in all_results.items():
-                with st.expander(f"{receptacle} ({len(rows)} matches)"):
-                    for i, row in enumerate(rows):
-                        st.markdown(f"**Source:** {row.get('__source_file', 'Unknown')}, Sheet: {row.get('__source_sheet', 'Unknown')}")
-                        
-                        # Show matched value
-                        matched_col = row.get('__matched_column', 'Unknown column')
-                        matched_val = row.get('__matched_value', 'Unknown value')
-                        st.markdown(f"**Match found in column '{matched_col}':** {matched_val}")
-                        
-                        # Display all data from the row (excluding special fields)
-                        display_data = {}
-                        for k, v in row.items():
-                            if not str(k).startswith('__'):
-                                display_data[k] = v
-                        
-                        st.dataframe(pd.DataFrame([display_data]))
-                        
-                        if i < len(rows) - 1:
-                            st.markdown("---")
         else:
-            st.warning("No receptacle patterns were found in the uploaded files.")
+            # Show progress indicators
+            progress_bar = st.progress(0)
+            status_text = st.empty()
+            
+            # Process the files
+            all_results, all_columns = process_files(all_files, receptacle_patterns, progress_bar, status_text)
+            
+            # Clear progress indicators
+            progress_bar.empty()
+            status_text.empty()
+            
+            # Transform to Master Bubble Format
+            if all_results:
+                transformed_df = transform_to_master_bubble(all_results, all_columns)
+                
+                # Store in session state
+                st.session_state.transformed_df = transformed_df
+                st.session_state.all_results = all_results
+                st.session_state.processed = True
+                
+                # No rerun needed - continue to display the results
+            else:
+                st.warning("No receptacle patterns were found in the uploaded files.")
+    
+    # Display results if processing is complete (either from this run or previous)
+    if st.session_state.processed and st.session_state.transformed_df is not None:
+        transformed_df = st.session_state.transformed_df
+        all_results = st.session_state.all_results
+        
+        # Display summary
+        total_matches = sum(len(rows) for rows in all_results.values())
+        st.success(f"Found {total_matches} matches for {len(all_results)} different receptacle types.")
+        
+        # Display the transformed data
+        st.header("Transformed Data (Master Bubble Format)")
+        st.dataframe(transformed_df)
+        
+        # Provide download buttons
+        st.header("Download Options")
+        
+        # Create BytesIO objects for both download options
+        master_buffer = io.BytesIO()
+        presal_buffer = io.BytesIO()
+        
+        # Write to the buffer with pandas
+        with pd.ExcelWriter(master_buffer, engine='openpyxl') as writer:
+            transformed_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
+        
+        with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
+            transformed_df.to_excel(writer, index=False, sheet_name='PreSal Output Info')
+        
+        # Reset buffer positions
+        master_buffer.seek(0)
+        presal_buffer.seek(0)
+        
+        # Create download buttons side by side
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.download_button(
+                label="Download Master Bubble Format",
+                data=master_buffer,
+                file_name="master_bubble_format.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+        
+        with col2:
+            st.download_button(
+                label="Download PreSalOutputInfo",
+                data=presal_buffer,
+                file_name="PreSalOutputInfo.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+        
+        # Show details for each receptacle
+        st.header("Detailed Results by Receptacle Type")
+        
+        for receptacle, rows in all_results.items():
+            with st.expander(f"{receptacle} ({len(rows)} matches)"):
+                for i, row in enumerate(rows):
+                    st.markdown(f"**Source:** {row.get('__source_file', 'Unknown')}, Sheet: {row.get('__source_sheet', 'Unknown')}")
+                    
+                    # Show matched value
+                    matched_col = row.get('__matched_column', 'Unknown column')
+                    matched_val = row.get('__matched_value', 'Unknown value')
+                    st.markdown(f"**Match found in column '{matched_col}':** {matched_val}")
+                    
+                    # Display all data from the row (excluding special fields)
+                    display_data = {}
+                    for k, v in row.items():
+                        if not str(k).startswith('__'):
+                            display_data[k] = v
+                    
+                    if display_data:
+                        st.dataframe(pd.DataFrame([display_data]))
+                    
+                    if i < len(rows) - 1:
+                        st.markdown("---")
 
 if __name__ == "__main__":
     main()
