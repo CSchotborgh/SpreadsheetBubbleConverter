@@ -249,7 +249,7 @@ def main():
                 st.download_button(
                     label="Download Excel File",
                     data=excel_bytes,
-                    file_name="master_bubble_format_transformed.xlsx",
+                    file_name="PreSalOutput.xls",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     use_container_width=True
                 )
