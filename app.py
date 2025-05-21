@@ -126,6 +126,9 @@ def main():
         for i, file in enumerate(all_files):
             status_text.text(f"Processing file {i+1}/{len(all_files)}")
             
+            file_name = "unknown_file"
+            results = {}
+            
             try:
                 # Get file path or read from uploaded file
                 if isinstance(file, str):  # Example file path
@@ -133,14 +136,18 @@ def main():
                     file_name = os.path.basename(file_path)
                     results = analyze_excel_file(file_path, receptacle_patterns)
                 else:  # Uploaded file
-                    file_name = file.name
-                    # Save to temporary file for processing
-                    with open(f"temp_{file_name}", "wb") as f:
-                        f.write(file.getvalue())
-                    results = analyze_excel_file(f"temp_{file_name}", receptacle_patterns)
-                    # Clean up temp file
-                    if os.path.exists(f"temp_{file_name}"):
-                        os.remove(f"temp_{file_name}")
+                    try:
+                        file_name = file.name
+                        # Save to temporary file for processing
+                        with open(f"temp_{file_name}", "wb") as f:
+                            f.write(file.getvalue())
+                        results = analyze_excel_file(f"temp_{file_name}", receptacle_patterns)
+                        # Clean up temp file
+                        if os.path.exists(f"temp_{file_name}"):
+                            os.remove(f"temp_{file_name}")
+                    except Exception as e:
+                        st.error(f"Error processing uploaded file: {str(e)}")
+                        results = {}
                 
                 # Add results to all_results
                 for receptacle, data in results.items():
@@ -160,7 +167,9 @@ def main():
         
         # Display results
         if all_results:
-            st.success(f"Analysis complete! Found data for {len(all_results)} different receptacle types.")
+            # Bold and large success message showing the count of receptacles found
+            receptacle_count = len(all_results)
+            st.markdown(f"<h2 style='color: green; text-align: center;'>EXAMPLE Analysis complete! Found data for ({receptacle_count}) different receptacle types.</h2>", unsafe_allow_html=True)
             
             # Transform to Master Bubble Format
             transformed_df = transform_to_master_bubble(all_results, master_bubble_format)
@@ -169,22 +178,26 @@ def main():
             st.subheader("Transformed Data (Master Bubble Format)")
             st.dataframe(transformed_df)
             
-            # Download link for the transformed data
-            st.subheader("Download Transformed Data")
+            # Download section styling
+            st.markdown("---")
+            st.markdown("<h2 style='text-align: center;'>Download Transformed Data</h2>", unsafe_allow_html=True)
             
             # Convert DataFrame to Excel bytes
             excel_bytes = io.BytesIO()
-            with pd.ExcelWriter(excel_bytes, engine='openpyxl') as writer:
-                transformed_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
+            transformed_df.to_excel(excel_bytes, index=False, sheet_name='Master Bubble Format', engine='openpyxl')
             
-            # Create download button for the Excel file
+            # Create centered download button with custom styling
             excel_bytes.seek(0)
-            st.download_button(
-                label="Download Excel File",
-                data=excel_bytes,
-                file_name="master_bubble_format_transformed.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
+            col1, col2, col3 = st.columns([1, 2, 1])
+            with col2:
+                st.download_button(
+                    label="Download Excel File",
+                    data=excel_bytes,
+                    file_name="master_bubble_format_transformed.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True
+                )
+                st.markdown("<p style='text-align: center; font-style: italic;'>Similar to the Master Bubble format</p>", unsafe_allow_html=True)
             
             # Display details for each receptacle type
             st.subheader("Detailed Results by Receptacle Type")
@@ -195,7 +208,11 @@ def main():
                         st.markdown(f"**Source:** {item.get('_source_file', 'Unknown file')}, Sheet: {item.get('_source_sheet', 'Unknown sheet')}")
                         
                         # Create a clean DataFrame for display (remove special fields)
-                        display_data = {k: v for k, v in item.items() if not k.startswith('_')}
+                        display_data = {}
+                        for k, v in item.items():
+                            if isinstance(k, str) and k.startswith('_'):
+                                continue
+                            display_data[k] = v
                         st.dataframe(pd.DataFrame([display_data]))
                         
                         if i < len(data) - 1:
