@@ -75,8 +75,8 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
                             # Make a copy of the row as a dictionary
                             row_dict = row.to_dict()
                             # Add source column name for reference
-                            row_dict['_matched_column'] = col
-                            row_dict['_matched_value'] = cell_value
+                            row_dict['__matched_column'] = col
+                            row_dict['__matched_value'] = cell_value
                             
                             results[receptacle].append(row_dict)
         except Exception as e:
@@ -103,9 +103,15 @@ def transform_to_master_bubble(results, all_columns):
     ]
     
     # Add all unique columns from source files as additional information
-    for col in sorted(all_columns):
-        if col not in bubble_columns and not col.startswith('_'):
-            bubble_columns.append(col)
+    additional_columns = []
+    for col in all_columns:
+        col_str = str(col)
+        if col_str not in bubble_columns and not col_str.startswith('__'):
+            additional_columns.append(col_str)
+    
+    # Add sorted additional columns
+    for col in sorted(additional_columns):
+        bubble_columns.append(col)
     
     # Create rows for transformed data
     transformed_rows = []
@@ -113,14 +119,14 @@ def transform_to_master_bubble(results, all_columns):
     for receptacle, entries in results.items():
         for entry in entries:
             # Create a new row in Master Bubble format
-            new_row = {col: '' for col in bubble_columns}
+            new_row = {}
             
             # Fill in basic information
             new_row['Receptacle'] = receptacle
-            new_row['Source File'] = entry.get('_source_file', '')
-            new_row['Source Sheet'] = entry.get('_source_sheet', '')
-            new_row['Source Column'] = entry.get('_matched_column', '')
-            new_row['Matched Value'] = entry.get('_matched_value', '')
+            new_row['Source File'] = entry.get('__source_file', '')
+            new_row['Source Sheet'] = entry.get('__source_sheet', '')
+            new_row['Source Column'] = entry.get('__matched_column', '')
+            new_row['Matched Value'] = entry.get('__matched_value', '')
             
             # Extract voltage, amperage from receptacle code if possible
             if receptacle.startswith('L'):
@@ -145,16 +151,24 @@ def transform_to_master_bubble(results, all_columns):
                 new_row['Voltage'] = "250V"
                 new_row['Phase'] = '3 Phase'
             
+            # Initialize remaining bubble columns
+            for col in bubble_columns:
+                if col not in new_row:
+                    new_row[col] = ''
+            
             # Add values from original data row to corresponding columns
             for key, value in entry.items():
-                if key in bubble_columns and not key.startswith('_'):
-                    new_row[key] = value
+                key_str = str(key)
+                if not key_str.startswith('__') and key_str in bubble_columns:
+                    new_row[key_str] = value
             
             transformed_rows.append(new_row)
     
+    # Create DataFrame from the transformed rows
     if transformed_rows:
         return pd.DataFrame(transformed_rows)
     else:
+        # Create empty DataFrame with bubble columns
         return pd.DataFrame(columns=bubble_columns)
 
 def main():
@@ -271,13 +285,13 @@ def main():
                                 all_results[receptacle] = []
                             
                             for row in rows:
-                                row['_source_file'] = file_name
-                                row['_source_sheet'] = sheet_name
+                                row['__source_file'] = file_name
+                                row['__source_sheet'] = sheet_name
                                 all_results[receptacle].append(row)
                                 
                                 # Add column names to the set of all columns
                                 for col in row.keys():
-                                    if not isinstance(col, str) or not col.startswith('_'):
+                                    if not str(col).startswith('__'):
                                         all_columns.add(col)
                     
                     except Exception as e:
@@ -307,13 +321,20 @@ def main():
             
             # Provide download button
             if not transformed_df.empty:
-                excel_bytes = io.BytesIO()
-                transformed_df.to_excel(excel_bytes, index=False, sheet_name='Master Bubble Format', engine='openpyxl')
-                excel_bytes.seek(0)
+                # Create a BytesIO object
+                buffer = io.BytesIO()
                 
+                # Write to the buffer with pandas
+                with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+                    transformed_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
+                
+                # Go back to the beginning of the stream
+                buffer.seek(0)
+                
+                # Provide the download button
                 st.download_button(
                     label="Download Excel File",
-                    data=excel_bytes,
+                    data=buffer,
                     file_name="master_bubble_format.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 )
@@ -324,17 +345,17 @@ def main():
             for receptacle, rows in all_results.items():
                 with st.expander(f"{receptacle} ({len(rows)} matches)"):
                     for i, row in enumerate(rows):
-                        st.markdown(f"**Source:** {row.get('_source_file', 'Unknown')}, Sheet: {row.get('_source_sheet', 'Unknown')}")
+                        st.markdown(f"**Source:** {row.get('__source_file', 'Unknown')}, Sheet: {row.get('__source_sheet', 'Unknown')}")
                         
                         # Show matched value
-                        matched_col = row.get('_matched_column', 'Unknown column')
-                        matched_val = row.get('_matched_value', 'Unknown value')
+                        matched_col = row.get('__matched_column', 'Unknown column')
+                        matched_val = row.get('__matched_value', 'Unknown value')
                         st.markdown(f"**Match found in column '{matched_col}':** {matched_val}")
                         
-                        # Display all data from the row
+                        # Display all data from the row (excluding special fields)
                         display_data = {}
                         for k, v in row.items():
-                            if not isinstance(k, str) or not k.startswith('_'):
+                            if not str(k).startswith('__'):
                                 display_data[k] = v
                         
                         st.dataframe(pd.DataFrame([display_data]))
