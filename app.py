@@ -234,26 +234,37 @@ def main():
             st.subheader("Transformed Data (Master Bubble Format)")
             st.dataframe(transformed_df)
             
-            # Download section styling
+            # Download section with clear attention-grabbing styling
             st.markdown("---")
-            st.markdown("<h2 style='text-align: center;'>Download Transformed Data</h2>", unsafe_allow_html=True)
+            st.markdown("<h2 style='text-align: center; color: #1E88E5; background-color: #f0f8ff; padding: 10px; border-radius: 5px;'>🔽 DOWNLOAD READY 🔽</h2>", unsafe_allow_html=True)
             
             # Convert DataFrame to Excel bytes
             excel_bytes = io.BytesIO()
             transformed_df.to_excel(excel_bytes, index=False, sheet_name='Master Bubble Format', engine='openpyxl')
             
-            # Create centered download button with custom styling
+            # Create a highly visible download button
             excel_bytes.seek(0)
-            col1, col2, col3 = st.columns([1, 2, 1])
-            with col2:
-                st.download_button(
-                    label="Download Excel File",
-                    data=excel_bytes,
-                    file_name="PreSalOutput.xls",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True
-                )
-                st.markdown("<p style='text-align: center; font-style: italic;'>Similar to the Master Bubble format</p>", unsafe_allow_html=True)
+            
+            # Use a container with custom styling
+            download_container = st.container()
+            with download_container:
+                st.markdown("<div style='text-align: center; padding: 20px; background-color: #e6f7ff; border-radius: 10px; border: 2px solid #1E88E5;'>", unsafe_allow_html=True)
+                
+                st.markdown("<h3 style='color: #1E88E5;'>Your transformed data is ready!</h3>", unsafe_allow_html=True)
+                st.markdown("<p>Click the button below to download your file:</p>", unsafe_allow_html=True)
+                
+                col1, col2, col3 = st.columns([1, 2, 1])
+                with col2:
+                    download_button = st.download_button(
+                        label="DOWNLOAD PreSalOutput.xls",
+                        data=excel_bytes,
+                        file_name="PreSalOutput.xls",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True,
+                    )
+                
+                st.markdown("<p style='font-style: italic; margin-top: 10px;'>The file is formatted according to the Master Bubble Order Entry pattern</p>", unsafe_allow_html=True)
+                st.markdown("</div>", unsafe_allow_html=True)
             
             # Display details for each receptacle type
             st.subheader("Detailed Results by Receptacle Type")
