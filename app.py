@@ -291,8 +291,9 @@ def main():
                                 
                                 # Add column names to the set of all columns
                                 for col in row.keys():
+                                    # Only add non-special columns
                                     if not str(col).startswith('__'):
-                                        all_columns.add(col)
+                                        all_columns.add(str(col))
                     
                     except Exception as e:
                         st.warning(f"Error processing sheet '{sheet_name}' in {file_name}: {str(e)}")
@@ -319,25 +320,49 @@ def main():
             st.header("Transformed Data (Master Bubble Format)")
             st.dataframe(transformed_df)
             
-            # Provide download button
+            # Save and provide download buttons for the transformed data
             if not transformed_df.empty:
-                # Create a BytesIO object
-                buffer = io.BytesIO()
+                # Create BytesIO objects for both download options
+                master_buffer = io.BytesIO()
+                presal_buffer = io.BytesIO()
                 
-                # Write to the buffer with pandas
-                with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                    transformed_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
+                # Clean the DataFrame: convert all columns to string type
+                # to avoid mixed type errors during export
+                clean_df = transformed_df.copy()
+                for col in clean_df.columns:
+                    if col not in ['Source File', 'Source Sheet', 'Source Column']:
+                        clean_df[col] = clean_df[col].astype(str)
                 
-                # Go back to the beginning of the stream
-                buffer.seek(0)
+                # Write to the master buffer
+                with pd.ExcelWriter(master_buffer, engine='openpyxl') as writer:
+                    clean_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
                 
-                # Provide the download button
-                st.download_button(
-                    label="Download Excel File",
-                    data=buffer,
-                    file_name="master_bubble_format.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                )
+                # Write to the PreSalOutputInfo buffer
+                with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
+                    clean_df.to_excel(writer, index=False, sheet_name='PreSal Output Info')
+                
+                # Reset buffer positions
+                master_buffer.seek(0)
+                presal_buffer.seek(0)
+                
+                # Create download buttons side by side
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    st.download_button(
+                        label="Download Master Bubble Format",
+                        data=master_buffer,
+                        file_name="master_bubble_format.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    )
+                
+                with col2:
+                    st.download_button(
+                        label="Download PreSalOutputInfo",
+                        data=presal_buffer,
+                        file_name="PreSalOutputInfo.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    )
             
             # Show details for each receptacle
             st.header("Detailed Results by Receptacle Type")
