@@ -8,6 +8,11 @@ from excel_parser import (
     analyze_master_bubble_lookup,
     transform_to_master_bubble
 )
+from lookup_handler import (
+    load_master_lookup,
+    match_receptacle_to_order_entry,
+    create_merged_entry
+)
 
 st.set_page_config(
     page_title="Excel Master Bubble Format Transformer",
@@ -71,13 +76,21 @@ def main():
     
     if os.path.exists(master_bubble_path):
         st.success("Master Bubble Lookup file found")
+        # Load the Order Entry sheet for reference
+        master_lookup_df = load_master_lookup(master_bubble_path)
+        if not master_lookup_df.empty:
+            st.success("Successfully loaded Order Entry pattern from Master Bubble Lookup file")
+        else:
+            st.warning("Could not find Order Entry sheet in Master Bubble Lookup file. Using default patterns.")
         master_bubble_format = analyze_master_bubble_lookup(master_bubble_path)
     else:
         st.warning("Master Bubble Lookup file not found. Using default format.")
+        master_lookup_df = pd.DataFrame()
         master_bubble_format = {
             'column_structure': [
-                'Receptacle', 'Description', 'Voltage', 'Amperage', 
-                'Phase', 'Source File', 'Source Sheet', 'Additional Info'
+                'Receptacle Type', 'Description', 'Voltage', 'Amperage', 
+                'Phase', 'Whip Length', 'Location', 'Circuit ID', 'Panel',
+                'Source File', 'Source Sheet'
             ],
             'receptacle_mapping': {}
         }
@@ -171,8 +184,51 @@ def main():
             receptacle_count = len(all_results)
             st.markdown(f"<h2 style='color: green; text-align: center;'>EXAMPLE Analysis complete! Found data for ({receptacle_count}) different receptacle types.</h2>", unsafe_allow_html=True)
             
-            # Transform to Master Bubble Format
-            transformed_df = transform_to_master_bubble(all_results, master_bubble_format)
+            # Transform to Master Bubble Format based on Order Entry patterns
+            merged_results = []
+            
+            # Process each found receptacle
+            for receptacle, data_rows in all_results.items():
+                # Find matching row in Master Order Entry
+                master_row = match_receptacle_to_order_entry(receptacle, master_lookup_df)
+                
+                # For each instance of this receptacle found in the source files
+                for row_data in data_rows:
+                    # Create merged entry combining Order Entry pattern with source data
+                    source_file = row_data.get('_source_file', 'Unknown')
+                    source_sheet = row_data.get('_source_sheet', 'Unknown')
+                    merged_entry = create_merged_entry(row_data, master_row, source_file, source_sheet)
+                    
+                    # Ensure Receptacle Type is set
+                    if 'Receptacle Type' not in merged_entry or not merged_entry['Receptacle Type']:
+                        merged_entry['Receptacle Type'] = receptacle
+                    
+                    merged_results.append(merged_entry)
+            
+            # Create DataFrame from merged results
+            if merged_results:
+                transformed_df = pd.DataFrame(merged_results)
+                
+                # Ensure all expected columns exist
+                expected_columns = [
+                    'Receptacle Type', 'Description', 'Voltage', 'Amperage', 
+                    'Phase', 'Whip Length', 'Location', 'Circuit ID', 'Panel',
+                    'Source File', 'Source Sheet'
+                ]
+                
+                for col in expected_columns:
+                    if col not in transformed_df.columns:
+                        transformed_df[col] = ''
+                
+                # Reorder columns to match expected format
+                transformed_df = transformed_df[expected_columns]
+            else:
+                # Create empty DataFrame with expected columns if no results found
+                transformed_df = pd.DataFrame(columns=[
+                    'Receptacle Type', 'Description', 'Voltage', 'Amperage', 
+                    'Phase', 'Whip Length', 'Location', 'Circuit ID', 'Panel',
+                    'Source File', 'Source Sheet'
+                ])
             
             # Display the transformed data
             st.subheader("Transformed Data (Master Bubble Format)")
