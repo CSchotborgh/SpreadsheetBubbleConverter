@@ -160,7 +160,6 @@ def find_cable_conduit_type(entry):
     type_column_names = [
         'Type', 'TYPE', 'Cable Type', 'Conduit Type', 'Wire Type',
         'CABLE TYPE', 'CONDUIT TYPE', 'WIRE TYPE',
-        'Conduit / Cable', 'CONDUIT / CABLE', 'Conduit/Cable', 'CONDUIT/CABLE',
         'Conduit / Cable >Type', 'Conduit/Cable>Type', 'Conduit/Cable Type',
         'CONDUIT / CABLE >TYPE', 'CONDUIT/CABLE>TYPE', 'CONDUIT/CABLE TYPE',
         'Conduit & Cable Type', 'Cable & Conduit Type', 'Cable/Conduit Type'
@@ -171,9 +170,9 @@ def find_cable_conduit_type(entry):
         if col_name in entry and entry[col_name]:
             type_value = str(entry[col_name]).strip()
             if type_value:
-                # Check for Metal Clad (case insensitive) and convert to MCC
+                # Check for Metal Clad (case insensitive)
                 if 'metal clad' in type_value.lower():
-                    return 'MCC'
+                    return 'Metal Clad'
                 # Return the type value as-is if it's not empty
                 elif type_value.lower() not in ['nan', 'none', '']:
                     return type_value
@@ -210,83 +209,63 @@ def create_order_entry_df(results, all_columns):
     # Process each receptacle and corresponding entries
     for receptacle, entries in results.items():
         for entry in entries:
-            # Extract whip source information
+            # Create a new row based on the Order Entry format
+            new_row = {}
+            for col in order_entry_columns:
+                new_row[col] = ""
+            
+            # Basic row information
+            new_row['Item'] = str(item_counter)
+            new_row['Qty'] = "1"
+            new_row['Receptacle'] = receptacle
+            new_row['Source File'] = entry.get('__source_file', '')
+            new_row['Source Sheet'] = entry.get('__source_sheet', '')
+            
+            # Extract and map whip information if available
             whip_source1 = entry.get('WHIP LABEL SOURCE 1', '')
             whip_source2 = entry.get('WHIP LABEL SOURCE 2', '')
+            
+            if whip_source1:
+                new_row['Whip Label Source 1'] = str(whip_source1)
+            if whip_source2:
+                new_row['Whip Label Source 2'] = str(whip_source2)
+            
+            # Use the comprehensive length finder to get the best length value
+            length_value = find_length_columns(entry)
+            if length_value:
+                new_row['Length (ft)'] = length_value
+            
+            # Find and map pigtail length to Tail Length (ft)
+            pigtail_length = find_pigtail_length_columns(entry)
+            if pigtail_length:
+                new_row['Tail Length (ft)'] = pigtail_length
+            
+            # Find and map cable/conduit type information
+            cable_conduit_type = find_cable_conduit_type(entry)
+            if cable_conduit_type:
+                new_row['Select Cable/Conduit Type'] = cable_conduit_type
+            
+            # Also populate individual source lengths if they exist
             source1_length = entry.get('Source 1 Length', '')
             source2_length = entry.get('Source 2 Length', '')
             
-            # Create SEPARATE rows for Source 1 and Source 2 (duplicates the row count)
-            sources_to_process = []
+            if source1_length:
+                new_row['Source 1 Length'] = clean_length_value(source1_length)
+            if source2_length:
+                new_row['Source 2 Length'] = clean_length_value(source2_length)
             
-            if whip_source1:
-                sources_to_process.append({
-                    'whip_label': whip_source1,
-                    'length': source1_length,
-                    'source_type': 'Source 1'
-                })
-            
-            if whip_source2:
-                sources_to_process.append({
-                    'whip_label': whip_source2,
-                    'length': source2_length,
-                    'source_type': 'Source 2'
-                })
-            
-            # If no sources found, create one base row
-            if not sources_to_process:
-                sources_to_process.append({
-                    'whip_label': '',
-                    'length': '',
-                    'source_type': 'Base'
-                })
-            
-            # Create a separate row for each source
-            for source_info in sources_to_process:
-                new_row = {}
-                for col in order_entry_columns:
-                    new_row[col] = ""
+            # Map row and rack numbers if available
+            row_number = entry.get('ROW #', '')
+            rack_number = entry.get('RACK#', '')
+            if row_number:
+                new_row['Row #'] = str(row_number)
+            if rack_number:
+                new_row['Rack #'] = str(rack_number)
                 
-                # Basic row information
-                new_row['Item'] = str(item_counter)
-                new_row['Qty'] = "1"
-                new_row['Receptacle'] = receptacle
-                new_row['Source File'] = entry.get('__source_file', '')
-                new_row['Source Sheet'] = entry.get('__source_sheet', '')
-                
-                # Map the specific source information
-                if source_info['whip_label']:
-                    new_row['Whip Label'] = str(source_info['whip_label'])
-                    new_row['Length (ft)'] = clean_length_value(source_info['length'])
-                
-                # If no source-specific length, use comprehensive length finder
-                if not new_row['Length (ft)']:
-                    length_value = find_length_columns(entry)
-                    if length_value:
-                        new_row['Length (ft)'] = length_value
-                
-                # Find and map pigtail length to Tail Length (ft)
-                pigtail_length = find_pigtail_length_columns(entry)
-                if pigtail_length:
-                    new_row['Tail Length (ft)'] = pigtail_length
-                
-                # Find and map cable/conduit type information
-                cable_conduit_type = find_cable_conduit_type(entry)
-                if cable_conduit_type:
-                    new_row['Select Cable/Conduit Type'] = cable_conduit_type
-                
-                # Map row and rack numbers if available
-                row_number = entry.get('ROW #', '')
-                rack_number = entry.get('RACK#', '')
-                if row_number:
-                    new_row['Row #'] = str(row_number)
-                if rack_number:
-                    new_row['Rack #'] = str(rack_number)
-                
-                # Map conductors information
-                conductors = entry.get('Conductors', '')
-                if conductors:
-                    new_row['Conductors'] = str(conductors)
+            # Map conductors information
+            conductors = entry.get('Conductors', '')
+            if conductors:
+                new_row['Conductors'] = str(conductors)
                 
                 # Extract AWG information from conductors
                 if isinstance(conductors, str):
@@ -519,17 +498,6 @@ def main():
         st.session_state.transformed_dfs = None
         st.session_state.all_results = None
     
-    # Initialize persistent receptacle patterns list
-    if 'receptacle_patterns' not in st.session_state:
-        st.session_state.receptacle_patterns = [
-            "460C9W", "460R9W", "530C6W", "530R6W", "550C6W", "550R6W", 
-            "660C6W", "660R6W", "L5-20R", "L6-20R", "L6-30R", "L14-20R", 
-            "L14-30R", "L15-20R", "L15-30R", "L21-20R", "L21-30R", "CS8164C", 
-            "CS8264C", "CS8364C", "CS8464C", "SS1-50R", "SS2-50R", "SS3-50R", 
-            "SS4-50R", "6-20R", "6-30R", "6-50R", "10-20R", "10-30R", "10-50R", 
-            "14-20R", "14-30R", "14-50R", "15-20R", "15-30R", "15-50R"
-        ]
-    
     # Sidebar for selection of pre-loaded example files
     st.sidebar.header("Example Files")
     example_files_dir = "attached_assets"
@@ -537,32 +505,11 @@ def main():
     selected_examples = []
     if os.path.exists(example_files_dir):
         example_files = [f for f in os.listdir(example_files_dir) if f.endswith('.xlsx')]
-        
-        # File selection
         selected_examples = st.sidebar.multiselect(
             "Select example files to process",
             example_files,
             help="These are pre-loaded example files in the attached_assets directory"
         )
-        
-        # File deletion section
-        if example_files:
-            st.sidebar.subheader("Manage Files")
-            st.sidebar.write("Delete unwanted files:")
-            
-            for file in example_files:
-                col1, col2 = st.sidebar.columns([3, 1])
-                with col1:
-                    st.write(f"📄 {file}")
-                with col2:
-                    if st.button("🗑️", key=f"delete_{file}", help=f"Delete {file}"):
-                        try:
-                            file_path = os.path.join(example_files_dir, file)
-                            os.remove(file_path)
-                            st.success(f"Deleted {file}")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"Error deleting {file}: {str(e)}")
     
     # File upload section for custom files
     st.header("Upload Excel Files")
@@ -574,54 +521,22 @@ def main():
         accept_multiple_files=True
     )
     
-    # Receptacle patterns management with persistent append functionality
+    # List of receptacle patterns to search for
     st.header("Receptacle Patterns")
+    receptacle_patterns = [
+        '460C9W', '460R9W', '530C6W', '530R6W', '560C6W', '560C9W',
+        'L5-20R', 'L5-30R', 'L6-15R', 'L6-20R', 'L6-30R', 
+        'L15-20R', 'L15-30R', 'L21-20R', 'L21-30R', 'L22-20R', 'L22-30R',
+        'CS8264C', 'CS8364C', 'CS8269A', 'CS8369A', '9C54U2'
+    ]
     
-    # Display current patterns
-    st.write(f"**Current patterns ({len(st.session_state.receptacle_patterns)}):**")
-    st.write(", ".join(st.session_state.receptacle_patterns))
-    
-    # Input for new patterns to add
-    new_patterns = st.text_area(
-        "Add new receptacle patterns (one per line):",
-        value="",
-        height=100,
-        help="Enter new patterns to ADD to your existing list. These will be permanently added to your pattern list."
+    receptacle_text = st.text_area(
+        "Modify the receptacle patterns to search for (one per line):",
+        value="\n".join(receptacle_patterns),
+        height=200
     )
     
-    col1, col2, col3 = st.columns(3)
-    
-    with col1:
-        if st.button("Add New Patterns"):
-            if new_patterns.strip():
-                new_pattern_list = [p.strip() for p in new_patterns.split('\n') if p.strip()]
-                added_count = 0
-                for pattern in new_pattern_list:
-                    if pattern not in st.session_state.receptacle_patterns:
-                        st.session_state.receptacle_patterns.append(pattern)
-                        added_count += 1
-                st.success(f"Added {added_count} new patterns!")
-                st.rerun()
-    
-    with col2:
-        if st.button("Reset to Default"):
-            st.session_state.receptacle_patterns = [
-                '460C9W', '460R9W', '530C6W', '530R6W', '560C6W', '560C9W',
-                'L5-20R', 'L5-30R', 'L6-15R', 'L6-20R', 'L6-30R', 
-                'L15-20R', 'L15-30R', 'L21-20R', 'L21-30R', 'L22-20R', 'L22-30R',
-                'CS8264C', 'CS8364C', 'CS8269A', 'CS8369A', '9C54U2'
-            ]
-            st.success("Reset to default patterns!")
-            st.rerun()
-    
-    with col3:
-        if st.button("Clear All Patterns"):
-            st.session_state.receptacle_patterns = []
-            st.success("Cleared all patterns!")
-            st.rerun()
-    
-    # Use the persistent patterns
-    receptacle_patterns = st.session_state.receptacle_patterns
+    receptacle_patterns = [p.strip() for p in receptacle_text.split("\n") if p.strip()]
     
     # Check if any files were uploaded or selected
     all_files = []
