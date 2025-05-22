@@ -77,6 +77,59 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
     
     return results
 
+def clean_length_value(value):
+    """
+    Clean and extract numeric length value from various formats:
+    - "11 FT", "13 FT" 
+    - "11 FEET", "13 FEET"
+    - "11 ft", "13 ft"
+    - "11'", "13'"
+    - 11, 13 (plain numbers)
+    """
+    if not value:
+        return ""
+    
+    # Convert to string and clean up
+    value_str = str(value).strip()
+    
+    # Remove common length units (case insensitive)
+    length_units = [' FT', ' FEET', ' ft', ' feet', "'", '"']
+    for unit in length_units:
+        value_str = value_str.replace(unit, '')
+    
+    # Extract just the numeric part
+    try:
+        # Try to convert to float first, then to int if it's a whole number
+        num_value = float(value_str.strip())
+        if num_value.is_integer():
+            return str(int(num_value))
+        else:
+            return str(num_value)
+    except (ValueError, AttributeError):
+        # If conversion fails, return the cleaned string
+        return value_str.strip()
+
+def find_length_columns(entry):
+    """
+    Find length values from various possible column names and formats.
+    Returns the best length value found.
+    """
+    # Possible column names for length information
+    length_column_names = [
+        'Cable Length', 'Whip Length', 'Cable Length (ft)', 'Whip Length (ft)',
+        'Source 1 Length', 'Source 2 Length', 'Length', 'Length (ft)',
+        'Cable Length (FT)', 'Whip Length (FT)', 'CABLE LENGTH', 'WHIP LENGTH'
+    ]
+    
+    # Check each possible column name
+    for col_name in length_column_names:
+        if col_name in entry and entry[col_name]:
+            cleaned_value = clean_length_value(entry[col_name])
+            if cleaned_value:
+                return cleaned_value
+    
+    return ""
+
 def create_order_entry_df(results, all_columns):
     """
     Transform the found receptacle data into the Master Bubble Order Entry format.
@@ -121,37 +174,26 @@ def create_order_entry_df(results, all_columns):
             
             # Extract and map whip information if available
             whip_source1 = entry.get('WHIP LABEL SOURCE 1', '')
-            length_source1 = entry.get('Source 1 Length', '')
             whip_source2 = entry.get('WHIP LABEL SOURCE 2', '')
-            length_source2 = entry.get('Source 2 Length', '')
-            
-            # Check for "Cable Length" column and map to "Length (ft)"
-            cable_length = entry.get('Cable Length', '')
             
             if whip_source1:
                 new_row['Whip Label Source 1'] = str(whip_source1)
-            if length_source1:
-                # Clean up the length value by removing FT and extra spaces
-                clean_length1 = str(length_source1)
-                if 'FT' in clean_length1.upper():
-                    clean_length1 = clean_length1.upper().replace(' FT', '').replace('FT', '').strip()
-                new_row['Source 1 Length'] = clean_length1
-                new_row['Length (ft)'] = clean_length1  # Use Source 1 length as default length
-            
             if whip_source2:
                 new_row['Whip Label Source 2'] = str(whip_source2)
-            if length_source2:
-                # Clean up the length value by removing FT and extra spaces
-                clean_length2 = str(length_source2)
-                if 'FT' in clean_length2.upper():
-                    clean_length2 = clean_length2.upper().replace(' FT', '').replace('FT', '').strip()
-                new_row['Source 2 Length'] = clean_length2
             
-            # Map Cable Length to Length (ft) if available and no other length found
-            if cable_length and not new_row['Length (ft)']:
-                if isinstance(cable_length, str) and 'FT' in cable_length.upper():
-                    cable_length = cable_length.replace('FT', '').replace('ft', '').strip()
-                new_row['Length (ft)'] = str(cable_length)
+            # Use the comprehensive length finder to get the best length value
+            length_value = find_length_columns(entry)
+            if length_value:
+                new_row['Length (ft)'] = length_value
+            
+            # Also populate individual source lengths if they exist
+            source1_length = entry.get('Source 1 Length', '')
+            source2_length = entry.get('Source 2 Length', '')
+            
+            if source1_length:
+                new_row['Source 1 Length'] = clean_length_value(source1_length)
+            if source2_length:
+                new_row['Source 2 Length'] = clean_length_value(source2_length)
             
             # Map row and rack numbers if available
             row_number = entry.get('ROW #', '')
