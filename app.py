@@ -130,6 +130,27 @@ def find_length_columns(entry):
     
     return ""
 
+def find_pigtail_length_columns(entry):
+    """
+    Find pigtail length values from various possible column names and formats.
+    Returns the best pigtail length value found.
+    """
+    # Possible column names for pigtail/tail length information
+    pigtail_column_names = [
+        'Pigtail Length', 'Tail Length', 'Pigtail Length (ft)', 'Tail Length (ft)',
+        'Pigtail Length (FT)', 'Tail Length (FT)', 'PIGTAIL LENGTH', 'TAIL LENGTH',
+        'Pig Tail Length', 'PigTail Length'
+    ]
+    
+    # Check each possible column name
+    for col_name in pigtail_column_names:
+        if col_name in entry and entry[col_name]:
+            cleaned_value = clean_length_value(entry[col_name])
+            if cleaned_value:
+                return cleaned_value
+    
+    return ""
+
 def create_order_entry_df(results, all_columns):
     """
     Transform the found receptacle data into the Master Bubble Order Entry format.
@@ -143,7 +164,7 @@ def create_order_entry_df(results, all_columns):
     """
     # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
     order_entry_columns = [
-        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Length (ft)', 'Color Code',
+        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Length (ft)', 'Tail Length (ft)', 'Color Code',
         'Wire Color', 'Phase', 'AWG', 'Conduit Size', 'Voltage',
         'Connector Type', 'Part Number', 'Description', 'Price Each',
         'Total Price', 'Circuit Breaker Info', 'Source Info',
@@ -185,6 +206,11 @@ def create_order_entry_df(results, all_columns):
             length_value = find_length_columns(entry)
             if length_value:
                 new_row['Length (ft)'] = length_value
+            
+            # Find and map pigtail length to Tail Length (ft)
+            pigtail_length = find_pigtail_length_columns(entry)
+            if pigtail_length:
+                new_row['Tail Length (ft)'] = pigtail_length
             
             # Also populate individual source lengths if they exist
             source1_length = entry.get('Source 1 Length', '')
