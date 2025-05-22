@@ -85,41 +85,82 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
     
     return results
 
+def get_category_column_mappings():
+    """
+    Return predefined column mappings for different categories based on
+    MasterBubbleUpLookup.xlsx structure.
+    """
+    # Order Entry columns (standard bubbleup format)
+    order_entry_columns = [
+        'Receptacle', 'Description', 'Voltage', 'Amperage', 'Phase',
+        'Manufacturer', 'Material', 'Part Number', 'Catalog Number',
+        'Source File', 'Source Sheet', 'Source Column', 'Matched Value',
+        'Comments'
+    ]
+    
+    # BOM Equipment columns
+    bom_eq_columns = [
+        'Receptacle', 'Equipment ID', 'Type', 'Voltage', 'Amperage', 'Phase',
+        'Quantity', 'Manufacturer', 'Part Number', 'Catalog Number',
+        'Source File', 'Source Sheet', 'Source Column', 'Matched Value',
+        'Comments'
+    ]
+    
+    # Drawing Detail columns
+    drawing_detail_columns = [
+        'Receptacle', 'Drawing Number', 'Detail ID', 'Location', 
+        'Installation Type', 'Voltage', 'Amperage', 'Phase',
+        'Source File', 'Source Sheet', 'Source Column', 'Matched Value',
+        'Comments'
+    ]
+    
+    # Define additional categories and their columns here
+    return {
+        'Order Entry': order_entry_columns,
+        'BOM_Eq': bom_eq_columns,
+        'Drawing Details': drawing_detail_columns
+    }
+
+def categorize_receptacle(receptacle):
+    """
+    Determine the appropriate category for a receptacle based on its pattern.
+    """
+    # This is a simple categorization - in a real app you might have more complex logic
+    # based on the actual MasterBubbleUpLookup.xlsx structure
+    if receptacle.startswith('L'):
+        return 'Order Entry'  # L5-20R etc. might be a good fit for Order Entry
+    elif receptacle.startswith('CS'):
+        return 'BOM_Eq'       # CS connectors might be equipment related
+    else:
+        return 'Drawing Details'  # Default to drawing details for others
+
 def transform_to_master_bubble(results, all_columns):
     """
-    Transform the found receptacle data into Master Bubble format.
+    Transform the found receptacle data into multiple Master Bubble formats
+    based on different categories.
     
     Args:
         results: Dictionary mapping receptacles to data rows
         all_columns: Set of all columns from the source files
         
     Returns:
-        DataFrame in Master Bubble format
+        Dictionary of DataFrames for different categories (Order Entry, BOM_Eq, etc.)
     """
-    # Create Master Bubble Format columns
-    bubble_columns = [
-        'Receptacle', 'Description', 'Voltage', 'Amperage', 'Phase',
-        'Source File', 'Source Sheet', 'Source Column', 'Matched Value'
-    ]
+    # Get category column mappings
+    category_mappings = get_category_column_mappings()
     
-    # Add all unique columns from source files as additional information
-    additional_columns = []
-    for col in all_columns:
-        col_str = str(col)
-        if col_str not in bubble_columns and not col_str.startswith('__'):
-            additional_columns.append(col_str)
+    # Create a dictionary to hold rows for each category
+    categorized_rows = {category: [] for category in category_mappings.keys()}
     
-    # Add sorted additional columns
-    for col in sorted(additional_columns):
-        bubble_columns.append(col)
-    
-    # Create rows for transformed data
-    transformed_rows = []
-    
+    # Process each receptacle and corresponding entries
     for receptacle, entries in results.items():
+        # Determine the best category for this receptacle
+        category = categorize_receptacle(receptacle)
+        
         for entry in entries:
-            # Create a new row in Master Bubble format
-            new_row = {}
+            # Create a new row based on the appropriate column format
+            columns = category_mappings[category]
+            new_row = {col: '' for col in columns}
             
             # Fill in basic information
             new_row['Receptacle'] = receptacle
@@ -139,6 +180,25 @@ def transform_to_master_bubble(results, all_columns):
                         new_row['Phase'] = '3 Phase'
                     else:
                         new_row['Phase'] = '1 Phase'
+                        
+                    # Order Entry specific fields
+                    if category == 'Order Entry':
+                        new_row['Description'] = f"L-Series {parts[0]}00V {parts[1]}A Receptacle"
+                        new_row['Manufacturer'] = 'Standard'
+                    
+                    # BOM_Eq specific fields
+                    elif category == 'BOM_Eq':
+                        new_row['Equipment ID'] = f"L{parts[0]}-{parts[1]}"
+                        new_row['Type'] = 'Receptacle'
+                        new_row['Quantity'] = '1'
+                    
+                    # Drawing Details specific fields
+                    elif category == 'Drawing Details':
+                        new_row['Drawing Number'] = f"DR-L{parts[0]}{parts[1]}"
+                        new_row['Detail ID'] = f"L-{parts[0]}{parts[1]}"
+                        new_row['Location'] = 'TBD'
+                        new_row['Installation Type'] = 'Surface Mount'
+            
             elif receptacle.startswith('460') or receptacle.startswith('530') or receptacle.startswith('560'):
                 # 460C9W format
                 voltage = receptacle[:3]
@@ -146,35 +206,62 @@ def transform_to_master_bubble(results, all_columns):
                 new_row['Voltage'] = f"{voltage}V"
                 new_row['Amperage'] = amperage
                 new_row['Phase'] = '3 Phase'
+                
+                # Category-specific fields
+                if category == 'Order Entry':
+                    new_row['Description'] = f"{voltage}V {amperage}A Receptacle"
+                elif category == 'BOM_Eq':
+                    new_row['Equipment ID'] = f"{voltage}-{amperage}"
+                    new_row['Type'] = 'Power Receptacle'
+                    new_row['Quantity'] = '1'
+                elif category == 'Drawing Details':
+                    new_row['Drawing Number'] = f"DR-{voltage}{amperage}"
+                    new_row['Detail ID'] = f"{voltage}-{amperage}"
+                    new_row['Location'] = 'TBD'
+            
             elif receptacle.startswith('CS'):
                 # CS8264C format
                 new_row['Voltage'] = "250V"
                 new_row['Phase'] = '3 Phase'
-            
-            # Initialize remaining bubble columns
-            for col in bubble_columns:
-                if col not in new_row:
-                    new_row[col] = ''
+                
+                # CS connector specific fields
+                if category == 'Order Entry':
+                    new_row['Description'] = f"CS-Series {receptacle} Connector"
+                    new_row['Manufacturer'] = 'Specialty'
+                elif category == 'BOM_Eq':
+                    new_row['Equipment ID'] = receptacle
+                    new_row['Type'] = 'Specialty Connector'
+                    new_row['Quantity'] = '1'
+                elif category == 'Drawing Details':
+                    new_row['Drawing Number'] = f"DR-{receptacle}"
+                    new_row['Detail ID'] = receptacle
+                    new_row['Location'] = 'TBD'
+                    new_row['Installation Type'] = 'Special Mount'
             
             # Add values from original data row to corresponding columns
             for key, value in entry.items():
                 key_str = str(key)
-                if not key_str.startswith('__') and key_str in bubble_columns:
+                if not key_str.startswith('__') and key_str in columns:
                     new_row[key_str] = value
             
-            transformed_rows.append(new_row)
+            # Add to the appropriate category
+            categorized_rows[category].append(new_row)
     
-    # Create DataFrame from the transformed rows
-    if transformed_rows:
-        # Convert all values to strings to avoid mixed type issues
-        df = pd.DataFrame(transformed_rows)
-        for col in df.columns:
-            if col not in ['Source File', 'Source Sheet', 'Source Column']:
-                df[col] = df[col].astype(str)
-        return df
-    else:
-        # Create empty DataFrame with bubble columns
-        return pd.DataFrame(columns=bubble_columns)
+    # Create DataFrames for each category
+    transformed_dfs = {}
+    for category, rows in categorized_rows.items():
+        if rows:
+            # Create DataFrame and convert all values to strings to avoid mixed type issues
+            df = pd.DataFrame(rows)
+            for col in df.columns:
+                if col not in ['Source File', 'Source Sheet', 'Source Column']:
+                    df[col] = df[col].astype(str)
+            transformed_dfs[category] = df
+        else:
+            # Create empty DataFrame with the appropriate columns
+            transformed_dfs[category] = pd.DataFrame(columns=category_mappings[category])
+    
+    return transformed_dfs
 
 def process_files(files, receptacle_patterns, progress_bar, status_text):
     """Process a list of files to find receptacle patterns."""
@@ -254,7 +341,7 @@ def main():
     # Initialize session state for persisting data between reruns
     if 'processed' not in st.session_state:
         st.session_state.processed = False
-        st.session_state.transformed_df = None
+        st.session_state.transformed_dfs = None
         st.session_state.all_results = None
     
     # Sidebar for selection of pre-loaded example files
@@ -309,7 +396,7 @@ def main():
         if st.session_state.processed:
             if st.button("Start New Transformation"):
                 st.session_state.processed = False
-                st.session_state.transformed_df = None
+                st.session_state.transformed_dfs = None
                 st.session_state.all_results = None
                 st.rerun()
     
@@ -337,12 +424,12 @@ def main():
             progress_bar.empty()
             status_text.empty()
             
-            # Transform to Master Bubble Format
+            # Transform to Master Bubble Format with categories
             if all_results:
-                transformed_df = transform_to_master_bubble(all_results, all_columns)
+                transformed_dfs = transform_to_master_bubble(all_results, all_columns)
                 
                 # Store in session state
-                st.session_state.transformed_df = transformed_df
+                st.session_state.transformed_dfs = transformed_dfs
                 st.session_state.all_results = all_results
                 st.session_state.processed = True
                 
@@ -351,34 +438,71 @@ def main():
                 st.warning("No receptacle patterns were found in the uploaded files.")
     
     # Display results if processing is complete (either from this run or previous)
-    if st.session_state.processed and st.session_state.transformed_df is not None:
-        transformed_df = st.session_state.transformed_df
+    if st.session_state.processed and st.session_state.transformed_dfs is not None:
+        transformed_dfs = st.session_state.transformed_dfs
         all_results = st.session_state.all_results
         
         # Display summary
         total_matches = sum(len(rows) for rows in all_results.values())
         st.success(f"Found {total_matches} matches for {len(all_results)} different receptacle types.")
         
-        # Display the transformed data
-        st.header("Transformed Data (Master Bubble Format)")
-        st.dataframe(transformed_df)
+        # Create tabs for each category
+        categories = list(transformed_dfs.keys())
+        if categories:
+            tabs = st.tabs(categories)
+            
+            for i, category in enumerate(categories):
+                with tabs[i]:
+                    st.subheader(f"{category} Format")
+                    df = transformed_dfs[category]
+                    
+                    # Display the dataframe
+                    st.dataframe(df)
+                    
+                    # Create download button for this category
+                    if not df.empty:
+                        buffer = io.BytesIO()
+                        with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+                            df.to_excel(writer, index=False, sheet_name=category)
+                        
+                        buffer.seek(0)
+                        
+                        st.download_button(
+                            label=f"Download {category} Format",
+                            data=buffer,
+                            file_name=f"MasterBubbleUp-{category.replace(' ', '_')}.xlsx",
+                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        )
         
-        # Provide download buttons
-        st.header("Download Options")
+        # Provide combined download options
+        st.header("Combined Download Options")
         
-        # Create BytesIO objects for both download options
-        master_buffer = io.BytesIO()
+        # Create BytesIO objects for combined downloads
+        combined_buffer = io.BytesIO()
         presal_buffer = io.BytesIO()
         
-        # Write to the buffer with pandas
-        with pd.ExcelWriter(master_buffer, engine='openpyxl') as writer:
-            transformed_df.to_excel(writer, index=False, sheet_name='Master Bubble Format')
+        # Write all categories to a single Excel file with multiple sheets
+        with pd.ExcelWriter(combined_buffer, engine='openpyxl') as writer:
+            for category, df in transformed_dfs.items():
+                if not df.empty:
+                    df.to_excel(writer, index=False, sheet_name=category)
         
-        with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
-            transformed_df.to_excel(writer, index=False, sheet_name='PreSal Output Info')
+        # Create the PreSalOutputInfo file with all data combined
+        all_data = []
+        for category, df in transformed_dfs.items():
+            if not df.empty:
+                # Add category column
+                df_copy = df.copy()
+                df_copy['Category'] = category
+                all_data.append(df_copy)
+        
+        if all_data:
+            combined_df = pd.concat(all_data, ignore_index=True)
+            with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
+                combined_df.to_excel(writer, index=False, sheet_name='PreSal Output Info')
         
         # Reset buffer positions
-        master_buffer.seek(0)
+        combined_buffer.seek(0)
         presal_buffer.seek(0)
         
         # Create download buttons side by side
@@ -386,9 +510,9 @@ def main():
         
         with col1:
             st.download_button(
-                label="Download Master Bubble Format",
-                data=master_buffer,
-                file_name="master_bubble_format.xlsx",
+                label="Download All Categories (Multiple Sheets)",
+                data=combined_buffer,
+                file_name="MasterBubbleUp-All_Categories.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             )
         
