@@ -170,9 +170,9 @@ def find_cable_conduit_type(entry):
         if col_name in entry and entry[col_name]:
             type_value = str(entry[col_name]).strip()
             if type_value:
-                # Check for Metal Clad (case insensitive)
+                # Check for Metal Clad (case insensitive) and convert to MCC
                 if 'metal clad' in type_value.lower():
-                    return 'Metal Clad'
+                    return 'MCC'
                 # Return the type value as-is if it's not empty
                 elif type_value.lower() not in ['nan', 'none', '']:
                     return type_value
