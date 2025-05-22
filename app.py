@@ -423,20 +423,53 @@ def create_order_entry_df(results, all_columns):
             order_entry_rows.append(new_row)
             item_counter += 1
     
-    # Create the OrderEntry DataFrame
+    # Create the OrderEntry DataFrame with Master Bubble header format
     if order_entry_rows:
         # Create DataFrame from rows
-        df = pd.DataFrame(order_entry_rows)
+        data_df = pd.DataFrame(order_entry_rows)
         
         # Make sure all columns are present and in the right order
         for col in order_entry_columns:
-            if col not in df.columns:
-                df[col] = ""
+            if col not in data_df.columns:
+                data_df[col] = ""
         
-        return {'Order Entry': df[order_entry_columns]}
+        # Reorder columns to match Order Entry format
+        data_df = data_df[order_entry_columns]
+        
+        # Create Master Bubble header structure (rows 1-4 are headers, data starts at row 5)
+        header_data = []
+        
+        # Row 1: Title
+        title_row = ['Master Bubble Order Entry'] + [''] * (len(order_entry_columns) - 1)
+        header_data.append(title_row)
+        
+        # Row 2: Info
+        info_row = ['Generated from EXAMPLE files'] + [''] * (len(order_entry_columns) - 1)
+        header_data.append(info_row)
+        
+        # Row 3: Empty
+        empty_row = [''] * len(order_entry_columns)
+        header_data.append(empty_row)
+        
+        # Row 4: Column headers
+        header_data.append(order_entry_columns)
+        
+        # Create header DataFrame
+        header_df = pd.DataFrame(header_data, columns=order_entry_columns)
+        
+        # Combine header and data (data starts from row 5)
+        final_df = pd.concat([header_df, data_df], ignore_index=True)
+        
+        return {'Order Entry': final_df}
     else:
-        # Return empty DataFrame with Order Entry columns
-        return {'Order Entry': pd.DataFrame(columns=order_entry_columns)}
+        # Return empty DataFrame with Master Bubble header structure
+        header_data = [
+            ['Master Bubble Order Entry'] + [''] * (len(order_entry_columns) - 1),
+            ['Generated from EXAMPLE files'] + [''] * (len(order_entry_columns) - 1),
+            [''] * len(order_entry_columns),
+            order_entry_columns
+        ]
+        return {'Order Entry': pd.DataFrame(header_data, columns=order_entry_columns)}
 
 def process_files(files, receptacle_patterns, progress_bar, status_text):
     """Process a list of files to find receptacle patterns."""
