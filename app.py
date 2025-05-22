@@ -390,7 +390,7 @@ def main():
     
     selected_examples = []
     if os.path.exists(example_files_dir):
-        example_files = [f for f in os.listdir(example_files_dir) if f.endswith('.xlsx') and not f.startswith('MasterBubble')]
+        example_files = [f for f in os.listdir(example_files_dir) if f.endswith('.xlsx')]
         selected_examples = st.sidebar.multiselect(
             "Select example files to process",
             example_files,
