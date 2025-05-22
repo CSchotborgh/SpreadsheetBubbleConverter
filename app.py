@@ -519,6 +519,17 @@ def main():
         st.session_state.transformed_dfs = None
         st.session_state.all_results = None
     
+    # Initialize persistent receptacle patterns list
+    if 'receptacle_patterns' not in st.session_state:
+        st.session_state.receptacle_patterns = [
+            "460C9W", "460R9W", "530C6W", "530R6W", "550C6W", "550R6W", 
+            "660C6W", "660R6W", "L5-20R", "L6-20R", "L6-30R", "L14-20R", 
+            "L14-30R", "L15-20R", "L15-30R", "L21-20R", "L21-30R", "CS8164C", 
+            "CS8264C", "CS8364C", "CS8464C", "SS1-50R", "SS2-50R", "SS3-50R", 
+            "SS4-50R", "6-20R", "6-30R", "6-50R", "10-20R", "10-30R", "10-50R", 
+            "14-20R", "14-30R", "14-50R", "15-20R", "15-30R", "15-50R"
+        ]
+    
     # Sidebar for selection of pre-loaded example files
     st.sidebar.header("Example Files")
     example_files_dir = "attached_assets"
@@ -563,22 +574,54 @@ def main():
         accept_multiple_files=True
     )
     
-    # List of receptacle patterns to search for
+    # Receptacle patterns management with persistent append functionality
     st.header("Receptacle Patterns")
-    receptacle_patterns = [
-        '460C9W', '460R9W', '530C6W', '530R6W', '560C6W', '560C9W',
-        'L5-20R', 'L5-30R', 'L6-15R', 'L6-20R', 'L6-30R', 
-        'L15-20R', 'L15-30R', 'L21-20R', 'L21-30R', 'L22-20R', 'L22-30R',
-        'CS8264C', 'CS8364C', 'CS8269A', 'CS8369A', '9C54U2'
-    ]
     
-    receptacle_text = st.text_area(
-        "Modify the receptacle patterns to search for (one per line):",
-        value="\n".join(receptacle_patterns),
-        height=200
+    # Display current patterns
+    st.write(f"**Current patterns ({len(st.session_state.receptacle_patterns)}):**")
+    st.write(", ".join(st.session_state.receptacle_patterns))
+    
+    # Input for new patterns to add
+    new_patterns = st.text_area(
+        "Add new receptacle patterns (one per line):",
+        value="",
+        height=100,
+        help="Enter new patterns to ADD to your existing list. These will be permanently added to your pattern list."
     )
     
-    receptacle_patterns = [p.strip() for p in receptacle_text.split("\n") if p.strip()]
+    col1, col2, col3 = st.columns(3)
+    
+    with col1:
+        if st.button("Add New Patterns"):
+            if new_patterns.strip():
+                new_pattern_list = [p.strip() for p in new_patterns.split('\n') if p.strip()]
+                added_count = 0
+                for pattern in new_pattern_list:
+                    if pattern not in st.session_state.receptacle_patterns:
+                        st.session_state.receptacle_patterns.append(pattern)
+                        added_count += 1
+                st.success(f"Added {added_count} new patterns!")
+                st.rerun()
+    
+    with col2:
+        if st.button("Reset to Default"):
+            st.session_state.receptacle_patterns = [
+                '460C9W', '460R9W', '530C6W', '530R6W', '560C6W', '560C9W',
+                'L5-20R', 'L5-30R', 'L6-15R', 'L6-20R', 'L6-30R', 
+                'L15-20R', 'L15-30R', 'L21-20R', 'L21-30R', 'L22-20R', 'L22-30R',
+                'CS8264C', 'CS8364C', 'CS8269A', 'CS8369A', '9C54U2'
+            ]
+            st.success("Reset to default patterns!")
+            st.rerun()
+    
+    with col3:
+        if st.button("Clear All Patterns"):
+            st.session_state.receptacle_patterns = []
+            st.success("Cleared all patterns!")
+            st.rerun()
+    
+    # Use the persistent patterns
+    receptacle_patterns = st.session_state.receptacle_patterns
     
     # Check if any files were uploaded or selected
     all_files = []
