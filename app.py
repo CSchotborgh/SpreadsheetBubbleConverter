@@ -160,6 +160,7 @@ def find_cable_conduit_type(entry):
     type_column_names = [
         'Type', 'TYPE', 'Cable Type', 'Conduit Type', 'Wire Type',
         'CABLE TYPE', 'CONDUIT TYPE', 'WIRE TYPE',
+        'Conduit / Cable', 'CONDUIT / CABLE', 'Conduit/Cable', 'CONDUIT/CABLE',
         'Conduit / Cable >Type', 'Conduit/Cable>Type', 'Conduit/Cable Type',
         'CONDUIT / CABLE >TYPE', 'CONDUIT/CABLE>TYPE', 'CONDUIT/CABLE TYPE',
         'Conduit & Cable Type', 'Cable & Conduit Type', 'Cable/Conduit Type'
