@@ -131,17 +131,21 @@ def create_order_entry_df(results, all_columns):
             if whip_source1:
                 new_row['Whip Label Source 1'] = str(whip_source1)
             if length_source1:
-                if isinstance(length_source1, str) and 'FT' in length_source1.upper():
-                    length_source1 = length_source1.replace('FT', '').replace('ft', '').strip()
-                new_row['Source 1 Length'] = str(length_source1)
-                new_row['Length (ft)'] = str(length_source1)  # Use Source 1 length as default length
+                # Clean up the length value by removing FT and extra spaces
+                clean_length1 = str(length_source1)
+                if 'FT' in clean_length1.upper():
+                    clean_length1 = clean_length1.upper().replace(' FT', '').replace('FT', '').strip()
+                new_row['Source 1 Length'] = clean_length1
+                new_row['Length (ft)'] = clean_length1  # Use Source 1 length as default length
             
             if whip_source2:
                 new_row['Whip Label Source 2'] = str(whip_source2)
             if length_source2:
-                if isinstance(length_source2, str) and 'FT' in length_source2.upper():
-                    length_source2 = length_source2.replace('FT', '').replace('ft', '').strip()
-                new_row['Source 2 Length'] = str(length_source2)
+                # Clean up the length value by removing FT and extra spaces
+                clean_length2 = str(length_source2)
+                if 'FT' in clean_length2.upper():
+                    clean_length2 = clean_length2.upper().replace(' FT', '').replace('FT', '').strip()
+                new_row['Source 2 Length'] = clean_length2
             
             # Map Cable Length to Length (ft) if available and no other length found
             if cable_length and not new_row['Length (ft)']:
