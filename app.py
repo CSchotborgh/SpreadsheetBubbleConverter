@@ -10,14 +10,6 @@ st.set_page_config(
     layout="wide"
 )
 
-# List of receptacle patterns to search for
-RECEPTACLE_PATTERNS = [
-    '460C9W', '460R9W', '530C6W', '530R6W', '560C6W', '560C9W',
-    'L5-20R', 'L5-30R', 'L6-15R', 'L6-20R', 'L6-30R', 
-    'L15-20R', 'L15-30R', 'L21-20R', 'L21-30R', 'L22-20R', 'L22-30R',
-    'CS8264C', 'CS8364C', 'CS8269A', 'CS8369A', '9C54U2'
-]
-
 def get_sheet_names(file):
     """Get all sheet names from an Excel file."""
     try:
@@ -85,183 +77,231 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
     
     return results
 
-def get_category_column_mappings():
+def create_order_entry_df(results, all_columns):
     """
-    Return predefined column mappings for different categories based on
-    MasterBubbleUpLookup.xlsx structure.
-    """
-    # Order Entry columns (standard bubbleup format)
-    order_entry_columns = [
-        'Receptacle', 'Description', 'Voltage', 'Amperage', 'Phase',
-        'Manufacturer', 'Material', 'Part Number', 'Catalog Number',
-        'Source File', 'Source Sheet', 'Source Column', 'Matched Value',
-        'Comments'
-    ]
-    
-    # BOM Equipment columns
-    bom_eq_columns = [
-        'Receptacle', 'Equipment ID', 'Type', 'Voltage', 'Amperage', 'Phase',
-        'Quantity', 'Manufacturer', 'Part Number', 'Catalog Number',
-        'Source File', 'Source Sheet', 'Source Column', 'Matched Value',
-        'Comments'
-    ]
-    
-    # Drawing Detail columns
-    drawing_detail_columns = [
-        'Receptacle', 'Drawing Number', 'Detail ID', 'Location', 
-        'Installation Type', 'Voltage', 'Amperage', 'Phase',
-        'Source File', 'Source Sheet', 'Source Column', 'Matched Value',
-        'Comments'
-    ]
-    
-    # Define additional categories and their columns here
-    return {
-        'Order Entry': order_entry_columns,
-        'BOM_Eq': bom_eq_columns,
-        'Drawing Details': drawing_detail_columns
-    }
-
-def categorize_receptacle(receptacle):
-    """
-    Determine the appropriate category for a receptacle based on its pattern.
-    """
-    # This is a simple categorization - in a real app you might have more complex logic
-    # based on the actual MasterBubbleUpLookup.xlsx structure
-    if receptacle.startswith('L'):
-        return 'Order Entry'  # L5-20R etc. might be a good fit for Order Entry
-    elif receptacle.startswith('CS'):
-        return 'BOM_Eq'       # CS connectors might be equipment related
-    else:
-        return 'Drawing Details'  # Default to drawing details for others
-
-def transform_to_master_bubble(results, all_columns):
-    """
-    Transform the found receptacle data into multiple Master Bubble formats
-    based on different categories.
+    Transform the found receptacle data into the Master Bubble Order Entry format.
     
     Args:
         results: Dictionary mapping receptacles to data rows
         all_columns: Set of all columns from the source files
         
     Returns:
-        Dictionary of DataFrames for different categories (Order Entry, BOM_Eq, etc.)
+        DataFrame in Order Entry format matching MasterBubbleUpLookup.xlsx
     """
-    # Get category column mappings
-    category_mappings = get_category_column_mappings()
+    # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
+    order_entry_columns = [
+        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Length (ft)', 'Color Code',
+        'Wire Color', 'Phase', 'AWG', 'Conduit Size', 'Voltage',
+        'Connector Type', 'Part Number', 'Description', 'Price Each',
+        'Total Price', 'Circuit Breaker Info', 'Source Info',
+        'Source File', 'Source Sheet', 'Whip Label Source 1', 'Source 1 Length',
+        'Whip Label Source 2', 'Source 2 Length', 'Row #', 'Rack #', 'Conductors'
+    ]
     
-    # Create a dictionary to hold rows for each category
-    categorized_rows = {category: [] for category in category_mappings.keys()}
+    # Create a list to hold rows for the Order Entry format
+    order_entry_rows = []
+    
+    # Item counter for generating sequential item numbers
+    item_counter = 1
     
     # Process each receptacle and corresponding entries
     for receptacle, entries in results.items():
-        # Determine the best category for this receptacle
-        category = categorize_receptacle(receptacle)
-        
         for entry in entries:
-            # Create a new row based on the appropriate column format
-            columns = category_mappings[category]
-            new_row = {col: '' for col in columns}
+            # Create a new row based on the Order Entry format
+            new_row = {}
+            for col in order_entry_columns:
+                new_row[col] = ""
             
-            # Fill in basic information
+            # Basic row information
+            new_row['Item'] = str(item_counter)
+            new_row['Qty'] = "1"
             new_row['Receptacle'] = receptacle
             new_row['Source File'] = entry.get('__source_file', '')
             new_row['Source Sheet'] = entry.get('__source_sheet', '')
-            new_row['Source Column'] = entry.get('__matched_column', '')
-            new_row['Matched Value'] = entry.get('__matched_value', '')
             
-            # Extract voltage, amperage from receptacle code if possible
+            # Extract and map whip information if available
+            whip_source1 = entry.get('WHIP LABEL SOURCE 1', '')
+            length_source1 = entry.get('Source 1 Length', '')
+            whip_source2 = entry.get('WHIP LABEL SOURCE 2', '')
+            length_source2 = entry.get('Source 2 Length', '')
+            
+            if whip_source1:
+                new_row['Whip Label Source 1'] = str(whip_source1)
+            if length_source1:
+                if isinstance(length_source1, str) and 'FT' in length_source1:
+                    length_source1 = length_source1.replace('FT', '').strip()
+                new_row['Source 1 Length'] = str(length_source1)
+                new_row['Length (ft)'] = str(length_source1)  # Use Source 1 length as default length
+            
+            if whip_source2:
+                new_row['Whip Label Source 2'] = str(whip_source2)
+            if length_source2:
+                if isinstance(length_source2, str) and 'FT' in length_source2:
+                    length_source2 = length_source2.replace('FT', '').strip()
+                new_row['Source 2 Length'] = str(length_source2)
+            
+            # Map row and rack numbers if available
+            row_number = entry.get('ROW #', '')
+            rack_number = entry.get('RACK#', '')
+            if row_number:
+                new_row['Row #'] = str(row_number)
+            if rack_number:
+                new_row['Rack #'] = str(rack_number)
+                
+            # Map conductors information
+            conductors = entry.get('Conductors', '')
+            if conductors:
+                new_row['Conductors'] = str(conductors)
+                
+                # Extract AWG information from conductors
+                if isinstance(conductors, str):
+                    if '#6awg' in conductors:
+                        new_row['AWG'] = '6'
+                    elif '#8awg' in conductors:
+                        new_row['AWG'] = '8'
+                    elif '#10awg' in conductors:
+                        new_row['AWG'] = '10'
+                    elif '#12awg' in conductors:
+                        new_row['AWG'] = '12'
+            
+            # Extract cable type and conduit information
+            sealtight = entry.get('Sealtight', '')
+            if sealtight:
+                new_row['Cable Type'] = 'MCC'
+                
+                # Extract conduit size
+                if isinstance(sealtight, str):
+                    if '3/4"' in sealtight:
+                        new_row['Conduit Size'] = '3/4'
+                    elif '1/2"' in sealtight:
+                        new_row['Conduit Size'] = '1/2'
+                    elif '1"' in sealtight:
+                        new_row['Conduit Size'] = '1'
+                    
+                    # Extract color code
+                    if 'Grey' in sealtight:
+                        new_row['Color Code'] = 'Grey'
+                    elif 'Black' in sealtight:
+                        new_row['Color Code'] = 'Black'
+                    elif 'White' in sealtight:
+                        new_row['Color Code'] = 'White'
+            
+            # Extract voltage, amperage and phase from receptacle pattern
             if receptacle.startswith('L'):
                 # Format like L5-20R, L6-30R
                 parts = receptacle.replace('L', '').replace('R', '').split('-')
                 if len(parts) == 2:
                     new_row['Voltage'] = f"{parts[0]}00V"
-                    new_row['Amperage'] = parts[1]
-                    if int(parts[0]) > 14:
-                        new_row['Phase'] = '3 Phase'
-                    else:
-                        new_row['Phase'] = '1 Phase'
-                        
-                    # Order Entry specific fields
-                    if category == 'Order Entry':
-                        new_row['Description'] = f"L-Series {parts[0]}00V {parts[1]}A Receptacle"
-                        new_row['Manufacturer'] = 'Standard'
+                    new_row['Phase'] = '3 Phase' if int(parts[0]) > 14 else '1 Phase'
                     
-                    # BOM_Eq specific fields
-                    elif category == 'BOM_Eq':
-                        new_row['Equipment ID'] = f"L{parts[0]}-{parts[1]}"
-                        new_row['Type'] = 'Receptacle'
-                        new_row['Quantity'] = '1'
+                    # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
+                    if new_row['Length (ft)']:
+                        part_prefix = 'PW'
+                        part_suffix = f"-{receptacle}T-D{item_counter:03d}SAL1234"
+                        new_row['Part Number'] = f"{part_prefix}{new_row['Length (ft)']}{part_suffix}"
                     
-                    # Drawing Details specific fields
-                    elif category == 'Drawing Details':
-                        new_row['Drawing Number'] = f"DR-L{parts[0]}{parts[1]}"
-                        new_row['Detail ID'] = f"L-{parts[0]}{parts[1]}"
-                        new_row['Location'] = 'TBD'
-                        new_row['Installation Type'] = 'Surface Mount'
+                    # Generate description
+                    new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Length (ft)', '')}ft"
+                    new_row['Connector Type'] = "Backshell, Cast Aluminum, 15 Degree"
+                    
+                    # Example pricing (placeholder)
+                    try:
+                        length_ft = int(float(new_row['Length (ft)'])) if new_row['Length (ft)'] else 0
+                        unit_price = length_ft * 0.85  # Sample price calculation
+                        new_row['Price Each'] = f"{unit_price:.2f}"
+                        new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
+                    except:
+                        new_row['Price Each'] = "0.00"
+                        new_row['Total Price'] = "0.00"
+                    
+                    # Circuit breaker info based on receptacle
+                    new_row['Circuit Breaker Info'] = f"{parts[1]}A, {parts[0]}00V, 2-Pole"
             
             elif receptacle.startswith('460') or receptacle.startswith('530') or receptacle.startswith('560'):
                 # 460C9W format
                 voltage = receptacle[:3]
-                amperage = receptacle[-2:-1]
                 new_row['Voltage'] = f"{voltage}V"
-                new_row['Amperage'] = amperage
-                new_row['Phase'] = '3 Phase'
                 
-                # Category-specific fields
-                if category == 'Order Entry':
-                    new_row['Description'] = f"{voltage}V {amperage}A Receptacle"
-                elif category == 'BOM_Eq':
-                    new_row['Equipment ID'] = f"{voltage}-{amperage}"
-                    new_row['Type'] = 'Power Receptacle'
-                    new_row['Quantity'] = '1'
-                elif category == 'Drawing Details':
-                    new_row['Drawing Number'] = f"DR-{voltage}{amperage}"
-                    new_row['Detail ID'] = f"{voltage}-{amperage}"
-                    new_row['Location'] = 'TBD'
+                if 'C' in receptacle:
+                    new_row['Phase'] = '3 Phase'
+                elif 'R' in receptacle:
+                    new_row['Phase'] = '1 Phase'
+                
+                # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
+                if new_row['Length (ft)']:
+                    part_prefix = 'PW'
+                    part_suffix = f"-{receptacle}T-D{item_counter:03d}SAL1234"
+                    new_row['Part Number'] = f"{part_prefix}{new_row['Length (ft)']}{part_suffix}"
+                
+                # Generate description
+                new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Length (ft)', '')}ft"
+                new_row['Connector Type'] = "Backshell, Cast Aluminum, 15 Degree 60A"
+                
+                # Example pricing (placeholder)
+                try:
+                    length_ft = int(float(new_row['Length (ft)'])) if new_row['Length (ft)'] else 0
+                    unit_price = length_ft * 0.95  # Sample price calculation
+                    new_row['Price Each'] = f"{unit_price:.2f}"
+                    new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
+                except:
+                    new_row['Price Each'] = "0.00"
+                    new_row['Total Price'] = "0.00"
+                
+                # Circuit breaker info based on receptacle
+                new_row['Circuit Breaker Info'] = f"60A, {voltage}V, 3-Pole"
             
             elif receptacle.startswith('CS'):
-                # CS8264C format
+                # CS connector format
                 new_row['Voltage'] = "250V"
                 new_row['Phase'] = '3 Phase'
                 
-                # CS connector specific fields
-                if category == 'Order Entry':
-                    new_row['Description'] = f"CS-Series {receptacle} Connector"
-                    new_row['Manufacturer'] = 'Specialty'
-                elif category == 'BOM_Eq':
-                    new_row['Equipment ID'] = receptacle
-                    new_row['Type'] = 'Specialty Connector'
-                    new_row['Quantity'] = '1'
-                elif category == 'Drawing Details':
-                    new_row['Drawing Number'] = f"DR-{receptacle}"
-                    new_row['Detail ID'] = receptacle
-                    new_row['Location'] = 'TBD'
-                    new_row['Installation Type'] = 'Special Mount'
+                # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
+                if new_row['Length (ft)']:
+                    part_prefix = 'PW'
+                    part_suffix = f"-{receptacle}T-D{item_counter:03d}SAL1234"
+                    new_row['Part Number'] = f"{part_prefix}{new_row['Length (ft)']}{part_suffix}"
+                
+                # Generate description
+                new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Length (ft)', '')}ft"
+                new_row['Connector Type'] = "CS-Series Connector"
+                
+                # Example pricing (placeholder)
+                try:
+                    length_ft = int(float(new_row['Length (ft)'])) if new_row['Length (ft)'] else 0
+                    unit_price = length_ft * 1.05  # Sample price calculation
+                    new_row['Price Each'] = f"{unit_price:.2f}"
+                    new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
+                except:
+                    new_row['Price Each'] = "0.00"
+                    new_row['Total Price'] = "0.00"
+                
+                # Circuit breaker info
+                new_row['Circuit Breaker Info'] = "60A, 250V, 3-Pole"
             
-            # Add values from original data row to corresponding columns
+            # Add any remaining relevant values from original data
             for key, value in entry.items():
                 key_str = str(key)
-                if not key_str.startswith('__') and key_str in columns:
-                    new_row[key_str] = value
+                if not key_str.startswith('__') and key_str in order_entry_columns:
+                    new_row[key_str] = str(value)
             
-            # Add to the appropriate category
-            categorized_rows[category].append(new_row)
+            # Add to order entry rows
+            order_entry_rows.append(new_row)
+            item_counter += 1
     
-    # Create DataFrames for each category
-    transformed_dfs = {}
-    for category, rows in categorized_rows.items():
-        if rows:
-            # Create DataFrame and convert all values to strings to avoid mixed type issues
-            df = pd.DataFrame(rows)
-            for col in df.columns:
-                if col not in ['Source File', 'Source Sheet', 'Source Column']:
-                    df[col] = df[col].astype(str)
-            transformed_dfs[category] = df
-        else:
-            # Create empty DataFrame with the appropriate columns
-            transformed_dfs[category] = pd.DataFrame(columns=category_mappings[category])
-    
-    return transformed_dfs
+    # Create the OrderEntry DataFrame
+    if order_entry_rows:
+        # Create DataFrame from rows
+        df = pd.DataFrame(order_entry_rows)
+        
+        # Make sure all columns are present and in the right order
+        for col in order_entry_columns:
+            if col not in df.columns:
+                df[col] = ""
+        
+        return {'Order Entry': df[order_entry_columns]}
+    else:
+        # Return empty DataFrame with Order Entry columns
+        return {'Order Entry': pd.DataFrame(columns=order_entry_columns)}
 
 def process_files(files, receptacle_patterns, progress_bar, status_text):
     """Process a list of files to find receptacle patterns."""
@@ -334,8 +374,8 @@ def main():
     st.title("Excel Master Bubble Format Transformer")
     
     st.markdown("""
-    This application transforms Excel files containing receptacle information into the standardized Master Bubble Format.
-    Upload Excel files or select example files from the sidebar to find receptacle numbers and reformat them.
+    This application transforms Excel files containing receptacle information into the Master Bubble Order Entry format.
+    Upload Excel files or select example files from the sidebar to find receptacle numbers and match them to the MasterBubbleUpLookup.xlsx structure.
     """)
     
     # Initialize session state for persisting data between reruns
@@ -350,7 +390,7 @@ def main():
     
     selected_examples = []
     if os.path.exists(example_files_dir):
-        example_files = [f for f in os.listdir(example_files_dir) if f.endswith('.xlsx')]
+        example_files = [f for f in os.listdir(example_files_dir) if f.endswith('.xlsx') and not f.startswith('MasterBubble')]
         selected_examples = st.sidebar.multiselect(
             "Select example files to process",
             example_files,
@@ -359,7 +399,7 @@ def main():
     
     # File upload section for custom files
     st.header("Upload Excel Files")
-    st.markdown("Upload your own Excel files or use the example files from the sidebar.")
+    st.markdown("Upload your own Excel files or select example files from the sidebar.")
     
     uploaded_files = st.file_uploader(
         "Upload Excel (.xlsx) files",
@@ -369,9 +409,16 @@ def main():
     
     # List of receptacle patterns to search for
     st.header("Receptacle Patterns")
+    receptacle_patterns = [
+        '460C9W', '460R9W', '530C6W', '530R6W', '560C6W', '560C9W',
+        'L5-20R', 'L5-30R', 'L6-15R', 'L6-20R', 'L6-30R', 
+        'L15-20R', 'L15-30R', 'L21-20R', 'L21-30R', 'L22-20R', 'L22-30R',
+        'CS8264C', 'CS8364C', 'CS8269A', 'CS8369A', '9C54U2'
+    ]
+    
     receptacle_text = st.text_area(
         "Modify the receptacle patterns to search for (one per line):",
-        value="\n".join(RECEPTACLE_PATTERNS),
+        value="\n".join(receptacle_patterns),
         height=200
     )
     
@@ -424,20 +471,23 @@ def main():
             progress_bar.empty()
             status_text.empty()
             
-            # Transform to Master Bubble Format with categories
+            # Transform to Order Entry format
             if all_results:
-                transformed_dfs = transform_to_master_bubble(all_results, all_columns)
-                
-                # Store in session state
-                st.session_state.transformed_dfs = transformed_dfs
-                st.session_state.all_results = all_results
-                st.session_state.processed = True
-                
-                # No rerun needed - continue to display the results
+                try:
+                    transformed_dfs = create_order_entry_df(all_results, all_columns)
+                    
+                    # Store in session state
+                    st.session_state.transformed_dfs = transformed_dfs
+                    st.session_state.all_results = all_results
+                    st.session_state.processed = True
+                except Exception as e:
+                    st.error(f"Error transforming data: {str(e)}")
+                    import traceback
+                    st.code(traceback.format_exc())
             else:
                 st.warning("No receptacle patterns were found in the uploaded files.")
     
-    # Display results if processing is complete (either from this run or previous)
+    # Display results if processing is complete
     if st.session_state.processed and st.session_state.transformed_dfs is not None:
         transformed_dfs = st.session_state.transformed_dfs
         all_results = st.session_state.all_results
@@ -446,79 +496,35 @@ def main():
         total_matches = sum(len(rows) for rows in all_results.values())
         st.success(f"Found {total_matches} matches for {len(all_results)} different receptacle types.")
         
-        # Create tabs for each category
-        categories = list(transformed_dfs.keys())
-        if categories:
-            tabs = st.tabs(categories)
+        # Display Order Entry format data
+        if 'Order Entry' in transformed_dfs and not transformed_dfs['Order Entry'].empty:
+            st.header("Master Bubble Order Entry Format")
+            st.dataframe(transformed_dfs['Order Entry'])
             
-            for i, category in enumerate(categories):
-                with tabs[i]:
-                    st.subheader(f"{category} Format")
-                    df = transformed_dfs[category]
-                    
-                    # Display the dataframe
-                    st.dataframe(df)
-                    
-                    # Create download button for this category
-                    if not df.empty:
-                        buffer = io.BytesIO()
-                        with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
-                            df.to_excel(writer, index=False, sheet_name=category)
-                        
-                        buffer.seek(0)
-                        
-                        st.download_button(
-                            label=f"Download {category} Format",
-                            data=buffer,
-                            file_name=f"MasterBubbleUp-{category.replace(' ', '_')}.xlsx",
-                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                        )
-        
-        # Provide combined download options
-        st.header("Combined Download Options")
-        
-        # Create BytesIO objects for combined downloads
-        combined_buffer = io.BytesIO()
-        presal_buffer = io.BytesIO()
-        
-        # Write all categories to a single Excel file with multiple sheets
-        with pd.ExcelWriter(combined_buffer, engine='openpyxl') as writer:
-            for category, df in transformed_dfs.items():
-                if not df.empty:
-                    df.to_excel(writer, index=False, sheet_name=category)
-        
-        # Create the PreSalOutputInfo file with all data combined
-        all_data = []
-        for category, df in transformed_dfs.items():
-            if not df.empty:
-                # Add category column
-                df_copy = df.copy()
-                df_copy['Category'] = category
-                all_data.append(df_copy)
-        
-        if all_data:
-            combined_df = pd.concat(all_data, ignore_index=True)
-            with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
-                combined_df.to_excel(writer, index=False, sheet_name='PreSal Output Info')
-        
-        # Reset buffer positions
-        combined_buffer.seek(0)
-        presal_buffer.seek(0)
-        
-        # Create download buttons side by side
-        col1, col2 = st.columns(2)
-        
-        with col1:
+            # Create download options
+            st.header("Download Options")
+            
+            # Order Entry format download
+            order_entry_buffer = io.BytesIO()
+            with pd.ExcelWriter(order_entry_buffer, engine='openpyxl') as writer:
+                transformed_dfs['Order Entry'].to_excel(writer, index=False, sheet_name='Order Entry')
+            
+            order_entry_buffer.seek(0)
             st.download_button(
-                label="Download All Categories (Multiple Sheets)",
-                data=combined_buffer,
-                file_name="MasterBubbleUp-All_Categories.xlsx",
+                label="Download Master Bubble Order Entry Format",
+                data=order_entry_buffer,
+                file_name="MasterBubbleUpLookup-Order_Entry.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             )
-        
-        with col2:
+            
+            # PreSalOutputInfo download option
+            presal_buffer = io.BytesIO()
+            with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
+                transformed_dfs['Order Entry'].to_excel(writer, index=False, sheet_name='PreSal Output Info')
+            
+            presal_buffer.seek(0)
             st.download_button(
-                label="Download PreSalOutputInfo",
+                label="Download as PreSalOutputInfo",
                 data=presal_buffer,
                 file_name="PreSalOutputInfo.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -531,11 +537,6 @@ def main():
             with st.expander(f"{receptacle} ({len(rows)} matches)"):
                 for i, row in enumerate(rows):
                     st.markdown(f"**Source:** {row.get('__source_file', 'Unknown')}, Sheet: {row.get('__source_sheet', 'Unknown')}")
-                    
-                    # Show matched value
-                    matched_col = row.get('__matched_column', 'Unknown column')
-                    matched_val = row.get('__matched_value', 'Unknown value')
-                    st.markdown(f"**Match found in column '{matched_col}':** {matched_val}")
                     
                     # Display all data from the row (excluding special fields)
                     display_data = {}
