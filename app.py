@@ -526,11 +526,32 @@ def main():
     selected_examples = []
     if os.path.exists(example_files_dir):
         example_files = [f for f in os.listdir(example_files_dir) if f.endswith('.xlsx')]
+        
+        # File selection
         selected_examples = st.sidebar.multiselect(
             "Select example files to process",
             example_files,
             help="These are pre-loaded example files in the attached_assets directory"
         )
+        
+        # File deletion section
+        if example_files:
+            st.sidebar.subheader("Manage Files")
+            st.sidebar.write("Delete unwanted files:")
+            
+            for file in example_files:
+                col1, col2 = st.sidebar.columns([3, 1])
+                with col1:
+                    st.write(f"📄 {file}")
+                with col2:
+                    if st.button("🗑️", key=f"delete_{file}", help=f"Delete {file}"):
+                        try:
+                            file_path = os.path.join(example_files_dir, file)
+                            os.remove(file_path)
+                            st.success(f"Deleted {file}")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Error deleting {file}: {str(e)}")
     
     # File upload section for custom files
     st.header("Upload Excel Files")
