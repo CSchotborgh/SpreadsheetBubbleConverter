@@ -125,20 +125,29 @@ def create_order_entry_df(results, all_columns):
             whip_source2 = entry.get('WHIP LABEL SOURCE 2', '')
             length_source2 = entry.get('Source 2 Length', '')
             
+            # Check for "Cable Length" column and map to "Length (ft)"
+            cable_length = entry.get('Cable Length', '')
+            
             if whip_source1:
                 new_row['Whip Label Source 1'] = str(whip_source1)
             if length_source1:
-                if isinstance(length_source1, str) and 'FT' in length_source1:
-                    length_source1 = length_source1.replace('FT', '').strip()
+                if isinstance(length_source1, str) and 'FT' in length_source1.upper():
+                    length_source1 = length_source1.replace('FT', '').replace('ft', '').strip()
                 new_row['Source 1 Length'] = str(length_source1)
                 new_row['Length (ft)'] = str(length_source1)  # Use Source 1 length as default length
             
             if whip_source2:
                 new_row['Whip Label Source 2'] = str(whip_source2)
             if length_source2:
-                if isinstance(length_source2, str) and 'FT' in length_source2:
-                    length_source2 = length_source2.replace('FT', '').strip()
+                if isinstance(length_source2, str) and 'FT' in length_source2.upper():
+                    length_source2 = length_source2.replace('FT', '').replace('ft', '').strip()
                 new_row['Source 2 Length'] = str(length_source2)
+            
+            # Map Cable Length to Length (ft) if available and no other length found
+            if cable_length and not new_row['Length (ft)']:
+                if isinstance(cable_length, str) and 'FT' in cable_length.upper():
+                    cable_length = cable_length.replace('FT', '').replace('ft', '').strip()
+                new_row['Length (ft)'] = str(cable_length)
             
             # Map row and rack numbers if available
             row_number = entry.get('ROW #', '')
