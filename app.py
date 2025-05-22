@@ -294,10 +294,10 @@ def create_order_entry_df(results, all_columns):
                 if rack_number:
                     new_row['Rack #'] = str(rack_number)
                 
-            # Map conductors information
-            conductors = entry.get('Conductors', '')
-            if conductors:
-                new_row['Conductors'] = str(conductors)
+                # Map conductors information
+                conductors = entry.get('Conductors', '')
+                if conductors:
+                    new_row['Conductors'] = str(conductors)
                 
                 # Extract AWG information from conductors
                 if isinstance(conductors, str):
