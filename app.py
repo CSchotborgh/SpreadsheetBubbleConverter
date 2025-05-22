@@ -151,6 +151,31 @@ def find_pigtail_length_columns(entry):
     
     return ""
 
+def find_cable_conduit_type(entry):
+    """
+    Find cable/conduit type information from Type columns.
+    Look for "Metal Clad" or other type specifications.
+    """
+    # Possible column names for type information
+    type_column_names = [
+        'Type', 'TYPE', 'Cable Type', 'Conduit Type', 'Wire Type',
+        'CABLE TYPE', 'CONDUIT TYPE', 'WIRE TYPE'
+    ]
+    
+    # Check each possible column name
+    for col_name in type_column_names:
+        if col_name in entry and entry[col_name]:
+            type_value = str(entry[col_name]).strip()
+            if type_value:
+                # Check for Metal Clad (case insensitive)
+                if 'metal clad' in type_value.lower():
+                    return 'Metal Clad'
+                # Return the type value as-is if it's not empty
+                elif type_value.lower() not in ['nan', 'none', '']:
+                    return type_value
+    
+    return ""
+
 def create_order_entry_df(results, all_columns):
     """
     Transform the found receptacle data into the Master Bubble Order Entry format.
@@ -164,7 +189,7 @@ def create_order_entry_df(results, all_columns):
     """
     # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
     order_entry_columns = [
-        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Length (ft)', 'Tail Length (ft)', 'Color Code',
+        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Select Cable/Conduit Type', 'Length (ft)', 'Tail Length (ft)', 'Color Code',
         'Wire Color', 'Phase', 'AWG', 'Conduit Size', 'Voltage',
         'Connector Type', 'Part Number', 'Description', 'Price Each',
         'Total Price', 'Circuit Breaker Info', 'Source Info',
@@ -211,6 +236,11 @@ def create_order_entry_df(results, all_columns):
             pigtail_length = find_pigtail_length_columns(entry)
             if pigtail_length:
                 new_row['Tail Length (ft)'] = pigtail_length
+            
+            # Find and map cable/conduit type information
+            cable_conduit_type = find_cable_conduit_type(entry)
+            if cable_conduit_type:
+                new_row['Select Cable/Conduit Type'] = cable_conduit_type
             
             # Also populate individual source lengths if they exist
             source1_length = entry.get('Source 1 Length', '')
