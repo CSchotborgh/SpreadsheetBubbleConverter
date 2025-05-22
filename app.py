@@ -156,10 +156,13 @@ def find_cable_conduit_type(entry):
     Find cable/conduit type information from Type columns.
     Look for "Metal Clad" or other type specifications.
     """
-    # Possible column names for type information
+    # Possible column names for type information including compound headers
     type_column_names = [
         'Type', 'TYPE', 'Cable Type', 'Conduit Type', 'Wire Type',
-        'CABLE TYPE', 'CONDUIT TYPE', 'WIRE TYPE'
+        'CABLE TYPE', 'CONDUIT TYPE', 'WIRE TYPE',
+        'Conduit / Cable >Type', 'Conduit/Cable>Type', 'Conduit/Cable Type',
+        'CONDUIT / CABLE >TYPE', 'CONDUIT/CABLE>TYPE', 'CONDUIT/CABLE TYPE',
+        'Conduit & Cable Type', 'Cable & Conduit Type', 'Cable/Conduit Type'
     ]
     
     # Check each possible column name
