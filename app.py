@@ -216,58 +216,77 @@ def create_order_entry_df(results, all_columns):
             source1_length = entry.get('Source 1 Length', '')
             source2_length = entry.get('Source 2 Length', '')
             
-            # Create ONE output row per input row (maintains 189 row count)
-            new_row = {}
-            for col in order_entry_columns:
-                new_row[col] = ""
+            # Create SEPARATE rows for Source 1 and Source 2 (duplicates the row count)
+            sources_to_process = []
             
-            # Basic row information
-            new_row['Item'] = str(item_counter)
-            new_row['Qty'] = "1"
-            new_row['Receptacle'] = receptacle
-            new_row['Source File'] = entry.get('__source_file', '')
-            new_row['Source Sheet'] = entry.get('__source_sheet', '')
-            
-            # Map both whip sources into the same row
             if whip_source1:
-                new_row['Whip Label Source 1'] = str(whip_source1)
-                new_row['Source 1 Length'] = clean_length_value(source1_length)
+                sources_to_process.append({
+                    'whip_label': whip_source1,
+                    'length': source1_length,
+                    'source_type': 'Source 1'
+                })
+            
             if whip_source2:
-                new_row['Whip Label Source 2'] = str(whip_source2)
-                new_row['Source 2 Length'] = clean_length_value(source2_length)
+                sources_to_process.append({
+                    'whip_label': whip_source2,
+                    'length': source2_length,
+                    'source_type': 'Source 2'
+                })
             
-            # Use Source 1 length as primary length, fallback to Source 2, then comprehensive finder
-            if source1_length:
-                new_row['Length (ft)'] = clean_length_value(source1_length)
-            elif source2_length:
-                new_row['Length (ft)'] = clean_length_value(source2_length)
-            else:
-                length_value = find_length_columns(entry)
-                if length_value:
-                    new_row['Length (ft)'] = length_value
+            # If no sources found, create one base row
+            if not sources_to_process:
+                sources_to_process.append({
+                    'whip_label': '',
+                    'length': '',
+                    'source_type': 'Base'
+                })
             
-            # Find and map pigtail length to Tail Length (ft)
-            pigtail_length = find_pigtail_length_columns(entry)
-            if pigtail_length:
-                new_row['Tail Length (ft)'] = pigtail_length
-            
-            # Find and map cable/conduit type information
-            cable_conduit_type = find_cable_conduit_type(entry)
-            if cable_conduit_type:
-                new_row['Select Cable/Conduit Type'] = cable_conduit_type
-            
-            # Map row and rack numbers if available
-            row_number = entry.get('ROW #', '')
-            rack_number = entry.get('RACK#', '')
-            if row_number:
-                new_row['Row #'] = str(row_number)
-            if rack_number:
-                new_row['Rack #'] = str(rack_number)
-            
-            # Map conductors information
-            conductors = entry.get('Conductors', '')
-            if conductors:
-                new_row['Conductors'] = str(conductors)
+            # Create a separate row for each source
+            for source_info in sources_to_process:
+                new_row = {}
+                for col in order_entry_columns:
+                    new_row[col] = ""
+                
+                # Basic row information
+                new_row['Item'] = str(item_counter)
+                new_row['Qty'] = "1"
+                new_row['Receptacle'] = receptacle
+                new_row['Source File'] = entry.get('__source_file', '')
+                new_row['Source Sheet'] = entry.get('__source_sheet', '')
+                
+                # Map the specific source information
+                if source_info['whip_label']:
+                    new_row['Whip Label'] = str(source_info['whip_label'])
+                    new_row['Length (ft)'] = clean_length_value(source_info['length'])
+                
+                # If no source-specific length, use comprehensive length finder
+                if not new_row['Length (ft)']:
+                    length_value = find_length_columns(entry)
+                    if length_value:
+                        new_row['Length (ft)'] = length_value
+                
+                # Find and map pigtail length to Tail Length (ft)
+                pigtail_length = find_pigtail_length_columns(entry)
+                if pigtail_length:
+                    new_row['Tail Length (ft)'] = pigtail_length
+                
+                # Find and map cable/conduit type information
+                cable_conduit_type = find_cable_conduit_type(entry)
+                if cable_conduit_type:
+                    new_row['Select Cable/Conduit Type'] = cable_conduit_type
+                
+                # Map row and rack numbers if available
+                row_number = entry.get('ROW #', '')
+                rack_number = entry.get('RACK#', '')
+                if row_number:
+                    new_row['Row #'] = str(row_number)
+                if rack_number:
+                    new_row['Rack #'] = str(rack_number)
+                
+                # Map conductors information
+                conductors = entry.get('Conductors', '')
+                if conductors:
+                    new_row['Conductors'] = str(conductors)
                 
                 # Extract AWG information from conductors
                 if isinstance(conductors, str):
