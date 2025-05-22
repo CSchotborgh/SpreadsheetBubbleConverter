@@ -499,7 +499,17 @@ def main():
         # Display Order Entry format data
         if 'Order Entry' in transformed_dfs and not transformed_dfs['Order Entry'].empty:
             st.header("Master Bubble Order Entry Format")
-            st.dataframe(transformed_dfs['Order Entry'])
+            df_order_entry = transformed_dfs['Order Entry']
+            
+            # Show summary first
+            st.success(f"Successfully transformed {len(df_order_entry)} rows into Order Entry format")
+            
+            # Display first 20 rows to prevent browser issues with large datasets
+            if len(df_order_entry) > 20:
+                st.warning(f"Showing first 20 rows of {len(df_order_entry)} total rows. Download the full file below.")
+                st.dataframe(df_order_entry.head(20))
+            else:
+                st.dataframe(df_order_entry)
             
             # Create download options
             st.header("Download Options")
@@ -530,25 +540,32 @@ def main():
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             )
         
-        # Show details for each receptacle
-        st.header("Detailed Results by Receptacle Type")
+        # Show summary for each receptacle type (collapsed by default to prevent browser issues)
+        st.header("Summary by Receptacle Type")
         
         for receptacle, rows in all_results.items():
-            with st.expander(f"{receptacle} ({len(rows)} matches)"):
-                for i, row in enumerate(rows):
+            with st.expander(f"{receptacle} ({len(rows)} matches)", expanded=False):
+                # Show only first few matches to prevent browser overload
+                max_display = min(5, len(rows))
+                for i in range(max_display):
+                    row = rows[i]
                     st.markdown(f"**Source:** {row.get('__source_file', 'Unknown')}, Sheet: {row.get('__source_sheet', 'Unknown')}")
                     
-                    # Display all data from the row (excluding special fields)
-                    display_data = {}
+                    # Display key data only
+                    key_data = {}
+                    important_keys = ['WHIP LABEL SOURCE 1', 'Source 1 Length', 'WHIP LABEL SOURCE 2', 'Source 2 Length', 'ROW #', 'RACK#', 'Conductors', 'Sealtight']
                     for k, v in row.items():
-                        if not str(k).startswith('__'):
-                            display_data[k] = v
+                        if not str(k).startswith('__') and str(k) in important_keys and v:
+                            key_data[k] = v
                     
-                    if display_data:
-                        st.dataframe(pd.DataFrame([display_data]))
+                    if key_data:
+                        st.json(key_data)
                     
-                    if i < len(rows) - 1:
+                    if i < max_display - 1:
                         st.markdown("---")
+                
+                if len(rows) > max_display:
+                    st.info(f"Showing {max_display} of {len(rows)} matches. Full data available in download.")
 
 if __name__ == "__main__":
     main()
