@@ -240,6 +240,9 @@ def create_order_entry_df(results, all_columns):
             pigtail_length = find_pigtail_length_columns(entry)
             if pigtail_length:
                 new_row['Tail Length (ft)'] = pigtail_length
+            else:
+                # Default to 10 feet when no pigtail length is found
+                new_row['Tail Length (ft)'] = "10"
             
             # Find and map cable/conduit type information
             cable_conduit_type = find_cable_conduit_type(entry)
