@@ -660,6 +660,28 @@ def main():
                 file_name="PreSalOutputInfo.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             )
+            
+            # Create separate files by receptacle type
+            st.subheader("Download by Receptacle Type")
+            
+            # Group data by receptacle type
+            receptacle_groups = df_order_entry.groupby('Receptacle')
+            
+            for receptacle_type, group_df in receptacle_groups:
+                if not group_df.empty:
+                    # Create buffer for this receptacle type
+                    receptacle_buffer = io.BytesIO()
+                    with pd.ExcelWriter(receptacle_buffer, engine='openpyxl') as writer:
+                        group_df.to_excel(writer, index=False, sheet_name=f'{receptacle_type}')
+                    
+                    receptacle_buffer.seek(0)
+                    st.download_button(
+                        label=f"Download {receptacle_type} ({len(group_df)} rows)",
+                        data=receptacle_buffer,
+                        file_name=f"OrderEntry_{receptacle_type}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        key=f"download_{receptacle_type}"
+                    )
         
         # Show summary for each receptacle type (collapsed by default to prevent browser issues)
         st.header("Summary by Receptacle Type")
