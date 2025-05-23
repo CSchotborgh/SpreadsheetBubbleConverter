@@ -240,9 +240,6 @@ def create_order_entry_df(results, all_columns):
             pigtail_length = find_pigtail_length_columns(entry)
             if pigtail_length:
                 new_row['Tail Length (ft)'] = pigtail_length
-            else:
-                # Default to 10 feet when no pigtail length is found
-                new_row['Tail Length (ft)'] = "10"
             
             # Find and map cable/conduit type information
             cable_conduit_type = find_cable_conduit_type(entry)
@@ -415,6 +412,11 @@ def create_order_entry_df(results, all_columns):
         for col in order_entry_columns:
             if col not in df.columns:
                 df[col] = ""
+        
+        # Fill empty "Tail Length (ft)" cells with default value of "10"
+        if 'Tail Length (ft)' in df.columns:
+            df['Tail Length (ft)'] = df['Tail Length (ft)'].fillna("10")
+            df['Tail Length (ft)'] = df['Tail Length (ft)'].replace("", "10")
         
         return {'Order Entry': df[order_entry_columns]}
     else:
