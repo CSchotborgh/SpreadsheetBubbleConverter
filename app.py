@@ -191,14 +191,15 @@ def create_order_entry_df(results, all_columns):
     Returns:
         DataFrame in Order Entry format matching MasterBubbleUpLookup.xlsx
     """
-    # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
+    # Define Order Entry columns exactly matching the Master Bubble format
     order_entry_columns = [
-        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Select Cable/Conduit Type', 'Length (ft)', 'Tail Length (ft)', 'Color Code',
-        'Wire Color', 'Phase', 'AWG', 'Conduit Size', 'Voltage',
-        'Connector Type', 'Part Number', 'Description', 'Price Each',
-        'Total Price', 'Circuit Breaker Info', 'Source Info',
-        'Source File', 'Source Sheet', 'Whip Label Source 1', 'Source 1 Length',
-        'Whip Label Source 2', 'Source 2 Length', 'Row #', 'Rack #', 'Conductors'
+        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Select Cable/Conduit Type', 
+        'Length (ft)', 'Tail Length (ft)', 'Color Code', 'Wire Color', 'Phase', 
+        'AWG', 'Conduit Size', 'Voltage', 'Connector Type', 'Part Number', 
+        'Description', 'Price Each', 'Total Price', 'Circuit Breaker Info', 
+        'Source Info', 'Source File', 'Source Sheet', 'Whip Label Source 1', 
+        'Source 1 Length', 'Whip Label Source 2', 'Source 2 Length', 
+        'Row #', 'Rack #', 'Conductors'
     ]
     
     # Create a list to hold rows for the Order Entry format
