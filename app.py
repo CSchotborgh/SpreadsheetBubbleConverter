@@ -320,19 +320,19 @@ def create_order_entry_df(results, all_columns):
                     
                         # Extract color code
                         if 'Grey' in sealtight:
-                        new_row['Color Code'] = 'Grey'
-                    elif 'Black' in sealtight:
-                        new_row['Color Code'] = 'Black'
-                    elif 'White' in sealtight:
-                        new_row['Color Code'] = 'White'
-            
-            # Extract voltage, amperage and phase from receptacle pattern
-            if receptacle.startswith('L'):
-                # Format like L5-20R, L6-30R
-                parts = receptacle.replace('L', '').replace('R', '').split('-')
-                if len(parts) == 2:
-                    new_row['Voltage'] = f"{parts[0]}00V"
-                    new_row['Phase'] = '3 Phase' if int(parts[0]) > 14 else '1 Phase'
+                            new_row['Color Code'] = 'Grey'
+                        elif 'Black' in sealtight:
+                            new_row['Color Code'] = 'Black'
+                        elif 'White' in sealtight:
+                            new_row['Color Code'] = 'White'
+                
+                # Extract voltage, amperage and phase from receptacle pattern
+                if receptacle.startswith('L'):
+                    # Format like L5-20R, L6-30R
+                    parts = receptacle.replace('L', '').replace('R', '').split('-')
+                    if len(parts) == 2:
+                        new_row['Voltage'] = f"{parts[0]}00V"
+                        new_row['Phase'] = '3 Phase' if int(parts[0]) > 14 else '1 Phase'
                     
                     # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
                     if new_row['Length (ft)']:
@@ -354,18 +354,18 @@ def create_order_entry_df(results, all_columns):
                         new_row['Price Each'] = "0.00"
                         new_row['Total Price'] = "0.00"
                     
-                    # Circuit breaker info based on receptacle
-                    new_row['Circuit Breaker Info'] = f"{parts[1]}A, {parts[0]}00V, 2-Pole"
-            
-            elif receptacle.startswith('460') or receptacle.startswith('530') or receptacle.startswith('560'):
-                # 460C9W format
-                voltage = receptacle[:3]
-                new_row['Voltage'] = f"{voltage}V"
+                        # Circuit breaker info based on receptacle
+                        new_row['Circuit Breaker Info'] = f"{parts[1]}A, {parts[0]}00V, 2-Pole"
                 
-                if 'C' in receptacle:
-                    new_row['Phase'] = '3 Phase'
-                elif 'R' in receptacle:
-                    new_row['Phase'] = '1 Phase'
+                elif receptacle.startswith('460') or receptacle.startswith('530') or receptacle.startswith('560'):
+                    # 460C9W format
+                    voltage = receptacle[:3]
+                    new_row['Voltage'] = f"{voltage}V"
+                    
+                    if 'C' in receptacle:
+                        new_row['Phase'] = '3 Phase'
+                    elif 'R' in receptacle:
+                        new_row['Phase'] = '1 Phase'
                 
                 # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
                 if new_row['Length (ft)']:
@@ -387,13 +387,13 @@ def create_order_entry_df(results, all_columns):
                     new_row['Price Each'] = "0.00"
                     new_row['Total Price'] = "0.00"
                 
-                # Circuit breaker info based on receptacle
-                new_row['Circuit Breaker Info'] = f"60A, {voltage}V, 3-Pole"
-            
-            elif receptacle.startswith('CS'):
-                # CS connector format
-                new_row['Voltage'] = "250V"
-                new_row['Phase'] = '3 Phase'
+                    # Circuit breaker info based on receptacle
+                    new_row['Circuit Breaker Info'] = f"60A, {voltage}V, 3-Pole"
+                
+                elif receptacle.startswith('CS'):
+                    # CS connector format
+                    new_row['Voltage'] = "250V"
+                    new_row['Phase'] = '3 Phase'
                 
                 # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
                 if new_row['Length (ft)']:
