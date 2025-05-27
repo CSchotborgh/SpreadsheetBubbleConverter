@@ -211,91 +211,115 @@ def create_order_entry_df(results, all_columns):
     # Process each receptacle and corresponding entries
     for receptacle, entries in results.items():
         for entry in entries:
-            # Create a new row based on the Order Entry format
-            new_row = {}
-            for col in order_entry_columns:
-                new_row[col] = ""
-            
-            # Basic row information
-            new_row['Item'] = str(item_counter)
-            new_row['Qty'] = "1"
-            new_row['Receptacle'] = receptacle
-            new_row['Source File'] = entry.get('__source_file', '')
-            new_row['Source Sheet'] = entry.get('__source_sheet', '')
-            
-            # Extract and map whip information if available
-            whip_source1 = entry.get('WHIP LABEL SOURCE 1', '')
-            whip_source2 = entry.get('WHIP LABEL SOURCE 2', '')
-            
-            if whip_source1:
-                new_row['Whip Label Source 1'] = str(whip_source1)
-            if whip_source2:
-                new_row['Whip Label Source 2'] = str(whip_source2)
-            
-            # Use the comprehensive length finder to get the best length value
-            length_value = find_length_columns(entry)
-            if length_value:
-                new_row['Length (ft)'] = length_value
-            
-            # Find and map pigtail length to Tail Length (ft)
-            pigtail_length = find_pigtail_length_columns(entry)
-            if pigtail_length:
-                new_row['Tail Length (ft)'] = pigtail_length
-            
-            # Find and map cable/conduit type information
-            cable_conduit_type = find_cable_conduit_type(entry)
-            if cable_conduit_type:
-                new_row['Select Cable/Conduit Type'] = cable_conduit_type
-            
-            # Also populate individual source lengths if they exist
+            # Get source lengths to determine if we need multiple rows
             source1_length = entry.get('Source 1 Length', '')
             source2_length = entry.get('Source 2 Length', '')
             
-            if source1_length:
-                new_row['Source 1 Length'] = clean_length_value(source1_length)
-            if source2_length:
-                new_row['Source 2 Length'] = clean_length_value(source2_length)
+            # Clean the length values
+            cleaned_source1 = clean_length_value(source1_length) if source1_length else ''
+            cleaned_source2 = clean_length_value(source2_length) if source2_length else ''
             
-            # Map row and rack numbers if available
-            row_number = entry.get('ROW #', '')
-            rack_number = entry.get('RACK#', '')
-            if row_number:
-                new_row['Row #'] = str(row_number)
-            if rack_number:
-                new_row['Rack #'] = str(rack_number)
-                
-            # Map conductors information
-            conductors = entry.get('Conductors', '')
-            if conductors:
-                new_row['Conductors'] = str(conductors)
-                
-                # Extract AWG information from conductors
-                if isinstance(conductors, str):
-                    if '#6awg' in conductors:
-                        new_row['AWG'] = '6'
-                    elif '#8awg' in conductors:
-                        new_row['AWG'] = '8'
-                    elif '#10awg' in conductors:
-                        new_row['AWG'] = '10'
-                    elif '#12awg' in conductors:
-                        new_row['AWG'] = '12'
+            # Determine how many rows to create
+            sources_to_process = []
             
-            # Extract cable type and conduit information
-            sealtight = entry.get('Sealtight', '')
-            if sealtight:
-                new_row['Cable Type'] = 'MCC'
+            if cleaned_source1:
+                sources_to_process.append({
+                    'source_type': 'Source 1',
+                    'length': cleaned_source1,
+                    'whip_label': entry.get('WHIP LABEL SOURCE 1', '')
+                })
+            
+            if cleaned_source2:
+                sources_to_process.append({
+                    'source_type': 'Source 2', 
+                    'length': cleaned_source2,
+                    'whip_label': entry.get('WHIP LABEL SOURCE 2', '')
+                })
+            
+            # If no specific source lengths, create one row with general length
+            if not sources_to_process:
+                sources_to_process.append({
+                    'source_type': 'General',
+                    'length': find_length_columns(entry),
+                    'whip_label': ''
+                })
+            
+            # Create a row for each source
+            for source_info in sources_to_process:
+                # Create a new row based on the Order Entry format
+                new_row = {}
+                for col in order_entry_columns:
+                    new_row[col] = ""
                 
-                # Extract conduit size
-                if isinstance(sealtight, str):
-                    if '3/4"' in sealtight:
-                        new_row['Conduit Size'] = '3/4'
-                    elif '1/2"' in sealtight:
-                        new_row['Conduit Size'] = '1/2'
-                    elif '1"' in sealtight:
-                        new_row['Conduit Size'] = '1'
+                # Basic row information
+                new_row['Item'] = str(item_counter)
+                new_row['Qty'] = "1"
+                new_row['Receptacle'] = receptacle
+                new_row['Source File'] = entry.get('__source_file', '')
+                new_row['Source Sheet'] = entry.get('__source_sheet', '')
+                
+                # Set the length for this specific source
+                if source_info['length']:
+                    new_row['Length (ft)'] = source_info['length']
+                
+                # Set whip label based on source type
+                if source_info['source_type'] == 'Source 1':
+                    new_row['Whip Label Source 1'] = str(source_info['whip_label'])
+                    new_row['Source 1 Length'] = source_info['length']
+                elif source_info['source_type'] == 'Source 2':
+                    new_row['Whip Label Source 2'] = str(source_info['whip_label'])
+                    new_row['Source 2 Length'] = source_info['length']
+                
+                # Find and map pigtail length to Tail Length (ft)
+                pigtail_length = find_pigtail_length_columns(entry)
+                if pigtail_length:
+                    new_row['Tail Length (ft)'] = pigtail_length
+                
+                # Find and map cable/conduit type information
+                cable_conduit_type = find_cable_conduit_type(entry)
+                if cable_conduit_type:
+                    new_row['Select Cable/Conduit Type'] = cable_conduit_type
+                
+                # Map row and rack numbers if available
+                row_number = entry.get('ROW #', '')
+                rack_number = entry.get('RACK#', '')
+                if row_number:
+                    new_row['Row #'] = str(row_number)
+                if rack_number:
+                    new_row['Rack #'] = str(rack_number)
                     
-                    # Extract color code
-                    if 'Grey' in sealtight:
+                # Map conductors information
+                conductors = entry.get('Conductors', '')
+                if conductors:
+                    new_row['Conductors'] = str(conductors)
+                
+                    # Extract AWG information from conductors
+                    if isinstance(conductors, str):
+                        if '#6awg' in conductors:
+                            new_row['AWG'] = '6'
+                        elif '#8awg' in conductors:
+                            new_row['AWG'] = '8'
+                        elif '#10awg' in conductors:
+                            new_row['AWG'] = '10'
+                        elif '#12awg' in conductors:
+                            new_row['AWG'] = '12'
+                
+                # Extract cable type and conduit information
+                sealtight = entry.get('Sealtight', '')
+                if sealtight:
+                    new_row['Cable Type'] = 'MCC'
+                    
+                    # Extract conduit size
+                    if isinstance(sealtight, str):
+                        if '3/4"' in sealtight:
+                            new_row['Conduit Size'] = '3/4'
+                        elif '1/2"' in sealtight:
+                            new_row['Conduit Size'] = '1/2'
+                        elif '1"' in sealtight:
+                            new_row['Conduit Size'] = '1'
+                    
+                        # Extract color code
+                        if 'Grey' in sealtight:
                         new_row['Color Code'] = 'Grey'
                     elif 'Black' in sealtight:
                         new_row['Color Code'] = 'Black'
