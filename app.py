@@ -118,7 +118,8 @@ def find_length_columns(entry):
     length_column_names = [
         'Cable Length', 'Whip Length', 'Cable Length (ft)', 'Whip Length (ft)',
         'Source 1 Length', 'Source 2 Length', 'Length', 'Length (ft)',
-        'Cable Length (FT)', 'Whip Length (FT)', 'CABLE LENGTH', 'WHIP LENGTH'
+        'Cable Length (FT)', 'Whip Length (FT)', 'CABLE LENGTH', 'WHIP LENGTH',
+        'Tail Length', 'Tail Length (ft)', 'Tail Length (FT)', 'TAIL LENGTH'
     ]
     
     # Check each possible column name
@@ -148,7 +149,8 @@ def create_order_entry_df(results, all_columns):
         'Connector Type', 'Part Number', 'Description', 'Price Each',
         'Total Price', 'Circuit Breaker Info', 'Source Info',
         'Source File', 'Source Sheet', 'Whip Label Source 1', 'Source 1 Length',
-        'Whip Label Source 2', 'Source 2 Length', 'Row #', 'Rack #', 'Conductors'
+        'Whip Label Source 2', 'Source 2 Length', 'Row #', 'Rack #', 'Conductors',
+        'Whip Length (ft)', 'Tail Length (ft)'
     ]
     
     # Create a list to hold rows for the Order Entry format
@@ -194,6 +196,15 @@ def create_order_entry_df(results, all_columns):
                 new_row['Source 1 Length'] = clean_length_value(source1_length)
             if source2_length:
                 new_row['Source 2 Length'] = clean_length_value(source2_length)
+            
+            # Capture Whip Length and Tail Length specifically for PreSalOutputInfo
+            whip_length = entry.get('Whip Length (ft)', '') or entry.get('Whip Length', '') or entry.get('WHIP LENGTH', '')
+            tail_length = entry.get('Tail Length (ft)', '') or entry.get('Tail Length', '') or entry.get('TAIL LENGTH', '')
+            
+            if whip_length:
+                new_row['Whip Length (ft)'] = clean_length_value(whip_length)
+            if tail_length:
+                new_row['Tail Length (ft)'] = clean_length_value(tail_length)
             
             # Map row and rack numbers if available
             row_number = entry.get('ROW #', '')
