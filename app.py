@@ -130,56 +130,6 @@ def find_length_columns(entry):
     
     return ""
 
-def find_pigtail_length_columns(entry):
-    """
-    Find pigtail length values from various possible column names and formats.
-    Returns the best pigtail length value found.
-    """
-    # Possible column names for pigtail/tail length information
-    pigtail_column_names = [
-        'Pigtail Length', 'Tail Length', 'Pigtail Length (ft)', 'Tail Length (ft)',
-        'Pigtail Length (FT)', 'Tail Length (FT)', 'PIGTAIL LENGTH', 'TAIL LENGTH',
-        'Pig Tail Length', 'PigTail Length'
-    ]
-    
-    # Check each possible column name
-    for col_name in pigtail_column_names:
-        if col_name in entry and entry[col_name]:
-            cleaned_value = clean_length_value(entry[col_name])
-            if cleaned_value:
-                return cleaned_value
-    
-    return ""
-
-def find_cable_conduit_type(entry):
-    """
-    Find cable/conduit type information from Type columns.
-    Look for "Metal Clad" or other type specifications.
-    """
-    # Possible column names for type information including compound headers
-    type_column_names = [
-        'Type', 'TYPE', 'Cable Type', 'Conduit Type', 'Wire Type',
-        'CABLE TYPE', 'CONDUIT TYPE', 'WIRE TYPE',
-        'Conduit / Cable', 'CONDUIT / CABLE', 'Conduit/Cable', 'CONDUIT/CABLE',
-        'Conduit / Cable >Type', 'Conduit/Cable>Type', 'Conduit/Cable Type',
-        'CONDUIT / CABLE >TYPE', 'CONDUIT/CABLE>TYPE', 'CONDUIT/CABLE TYPE',
-        'Conduit & Cable Type', 'Cable & Conduit Type', 'Cable/Conduit Type'
-    ]
-    
-    # Check each possible column name
-    for col_name in type_column_names:
-        if col_name in entry and entry[col_name]:
-            type_value = str(entry[col_name]).strip()
-            if type_value:
-                # Check for Metal Clad (case insensitive) and convert to MCC
-                if 'metal clad' in type_value.lower():
-                    return 'MCC'
-                # Return the type value as-is if it's not empty
-                elif type_value.lower() not in ['nan', 'none', '']:
-                    return type_value
-    
-    return ""
-
 def create_order_entry_df(results, all_columns):
     """
     Transform the found receptacle data into the Master Bubble Order Entry format.
@@ -191,15 +141,14 @@ def create_order_entry_df(results, all_columns):
     Returns:
         DataFrame in Order Entry format matching MasterBubbleUpLookup.xlsx
     """
-    # Define Order Entry columns exactly matching the Master Bubble format
+    # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
     order_entry_columns = [
-        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Select Cable/Conduit Type', 
-        'Length (ft)', 'Tail Length (ft)', 'Color Code', 'Wire Color', 'Phase', 
-        'AWG', 'Conduit Size', 'Voltage', 'Connector Type', 'Part Number', 
-        'Description', 'Price Each', 'Total Price', 'Circuit Breaker Info', 
-        'Source Info', 'Source File', 'Source Sheet', 'Whip Label Source 1', 
-        'Source 1 Length', 'Whip Label Source 2', 'Source 2 Length', 
-        'Row #', 'Rack #', 'Conductors'
+        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Length (ft)', 'Color Code',
+        'Wire Color', 'Phase', 'AWG', 'Conduit Size', 'Voltage',
+        'Connector Type', 'Part Number', 'Description', 'Price Each',
+        'Total Price', 'Circuit Breaker Info', 'Source Info',
+        'Source File', 'Source Sheet', 'Whip Label Source 1', 'Source 1 Length',
+        'Whip Label Source 2', 'Source 2 Length', 'Row #', 'Rack #', 'Conductors'
     ]
     
     # Create a list to hold rows for the Order Entry format
@@ -236,16 +185,6 @@ def create_order_entry_df(results, all_columns):
             length_value = find_length_columns(entry)
             if length_value:
                 new_row['Length (ft)'] = length_value
-            
-            # Find and map pigtail length to Tail Length (ft)
-            pigtail_length = find_pigtail_length_columns(entry)
-            if pigtail_length:
-                new_row['Tail Length (ft)'] = pigtail_length
-            
-            # Find and map cable/conduit type information
-            cable_conduit_type = find_cable_conduit_type(entry)
-            if cable_conduit_type:
-                new_row['Select Cable/Conduit Type'] = cable_conduit_type
             
             # Also populate individual source lengths if they exist
             source1_length = entry.get('Source 1 Length', '')
@@ -413,11 +352,6 @@ def create_order_entry_df(results, all_columns):
         for col in order_entry_columns:
             if col not in df.columns:
                 df[col] = ""
-        
-        # Fill empty "Tail Length (ft)" cells with default value of "10"
-        if 'Tail Length (ft)' in df.columns:
-            df['Tail Length (ft)'] = df['Tail Length (ft)'].fillna("10")
-            df['Tail Length (ft)'] = df['Tail Length (ft)'].replace("", "10")
         
         return {'Order Entry': df[order_entry_columns]}
     else:
@@ -660,28 +594,6 @@ def main():
                 file_name="PreSalOutputInfo.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             )
-            
-            # Create separate files by receptacle type
-            st.subheader("Download by Receptacle Type")
-            
-            # Group data by receptacle type
-            receptacle_groups = df_order_entry.groupby('Receptacle')
-            
-            for receptacle_type, group_df in receptacle_groups:
-                if not group_df.empty:
-                    # Create buffer for this receptacle type
-                    receptacle_buffer = io.BytesIO()
-                    with pd.ExcelWriter(receptacle_buffer, engine='openpyxl') as writer:
-                        group_df.to_excel(writer, index=False, sheet_name=f'{receptacle_type}')
-                    
-                    receptacle_buffer.seek(0)
-                    st.download_button(
-                        label=f"Download {receptacle_type} ({len(group_df)} rows)",
-                        data=receptacle_buffer,
-                        file_name=f"OrderEntry_{receptacle_type}.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        key=f"download_{receptacle_type}"
-                    )
         
         # Show summary for each receptacle type (collapsed by default to prevent browser issues)
         st.header("Summary by Receptacle Type")
