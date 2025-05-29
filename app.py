@@ -135,10 +135,9 @@ def clean_length_value(value):
         if num_value > 1000:
             return ""
             
-        if num_value.is_integer():
-            return str(int(num_value))
-        else:
-            return str(num_value)
+        # Always round to nearest integer for clean whip lengths
+        # 198.83499999999998 becomes 199, 198.2 becomes 198
+        return str(round(num_value))
     except (ValueError, AttributeError):
         # If conversion fails, it's not a valid length
         return ""
