@@ -70,6 +70,13 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
                             row_dict['__matched_column'] = str(col)
                             row_dict['__matched_value'] = cell_value
                             
+                            # Special handling for Cable Length in column K
+                            # Check if column K exists and map it to Cable Length
+                            if len(df.columns) > 10:  # Column K is index 10 (0-based)
+                                col_k_name = df.columns[10]
+                                if col_k_name in row_dict and row_dict[col_k_name]:
+                                    row_dict['Cable Length'] = row_dict[col_k_name]
+                            
                             results[receptacle].append(row_dict)
         except Exception as e:
             st.warning(f"Error searching column '{col}': {str(e)}")
@@ -183,10 +190,19 @@ def create_order_entry_df(results, all_columns):
             if whip_source2:
                 new_row['Whip Label Source 2'] = str(whip_source2)
             
-            # Use the comprehensive length finder to get the best length value
-            length_value = find_length_columns(entry)
-            if length_value:
-                new_row['Length (ft)'] = length_value
+            # Priority order for Length (ft) mapping:
+            # 1. Cable Length from column K (highest priority)
+            # 2. Other length columns via comprehensive finder
+            cable_length_k = entry.get('Cable Length', '')
+            if cable_length_k:
+                new_row['Length (ft)'] = clean_length_value(cable_length_k)
+                # Also populate Whip Length (ft) with this value
+                new_row['Whip Length (ft)'] = clean_length_value(cable_length_k)
+            else:
+                # Use the comprehensive length finder as fallback
+                length_value = find_length_columns(entry)
+                if length_value:
+                    new_row['Length (ft)'] = length_value
             
             # Also populate individual source lengths if they exist
             source1_length = entry.get('Source 1 Length', '')
