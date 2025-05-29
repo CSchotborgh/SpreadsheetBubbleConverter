@@ -92,12 +92,18 @@ def clean_length_value(value):
     - "11 ft", "13 ft"
     - "11'", "13'"
     - 11, 13 (plain numbers)
+    
+    Validates that the result is a realistic whip/cable length (8+ feet)
     """
     if not value:
         return ""
     
     # Convert to string and clean up
     value_str = str(value).strip()
+    
+    # Skip obvious non-length values (contains letters/special chars that aren't units)
+    if any(char.isalpha() for char in value_str.replace('FT', '').replace('FEET', '').replace('ft', '').replace('feet', '')):
+        return ""
     
     # Remove common length units (case insensitive)
     length_units = [' FT', ' FEET', ' ft', ' feet', "'", '"']
@@ -108,13 +114,22 @@ def clean_length_value(value):
     try:
         # Try to convert to float first, then to int if it's a whole number
         num_value = float(value_str.strip())
+        
+        # Validate realistic whip/cable length (must be 8 feet or more)
+        if num_value < 8:
+            return ""
+        
+        # Reasonable upper limit for cable lengths (e.g., 1000 feet)
+        if num_value > 1000:
+            return ""
+            
         if num_value.is_integer():
             return str(int(num_value))
         else:
             return str(num_value)
     except (ValueError, AttributeError):
-        # If conversion fails, return the cleaned string
-        return value_str.strip()
+        # If conversion fails, it's not a valid length
+        return ""
 
 def find_length_columns(entry):
     """
