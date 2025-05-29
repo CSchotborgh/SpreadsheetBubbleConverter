@@ -177,10 +177,10 @@ def create_order_entry_df(results, all_columns):
         DataFrame in Order Entry format matching MasterBubbleUpLookup.xlsx
     """
     # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
-    # Moving Whip Length (ft) and Tail Length (ft) between columns C and D as requested
+    # Whip Length (ft) in column D serves as the primary length field, removing redundant Length (ft)
     order_entry_columns = [
         'Item', 'Qty', 'Receptacle', 'Whip Length (ft)', 'Tail Length (ft)', 
-        'Cable Type', 'Length (ft)', 'Color Code', 'Wire Color', 'Phase', 
+        'Cable Type', 'Color Code', 'Wire Color', 'Phase', 
         'AWG', 'Conduit Size', 'Voltage', 'Connector Type', 'Part Number', 
         'Description', 'Price Each', 'Total Price', 'Circuit Breaker Info', 
         'Source Info', 'Source File', 'Source Sheet', 'Whip Label Source 1', 
@@ -218,19 +218,18 @@ def create_order_entry_df(results, all_columns):
             if whip_source2:
                 new_row['Whip Label Source 2'] = str(whip_source2)
             
-            # Priority order for Length (ft) mapping:
-            # 1. Cable Length from column K (highest priority)
-            # 2. Other length columns via comprehensive finder
+            # Primary length mapping - consolidate all length data into Whip Length (ft)
+            # Priority order: 1. Cable Length from column K, 2. Column E data, 3. Other sources
             cable_length_k = entry.get('Cable Length', '')
             if cable_length_k:
-                new_row['Length (ft)'] = clean_length_value(cable_length_k)
-                # Also populate Whip Length (ft) with this value
-                new_row['Whip Length (ft)'] = clean_length_value(cable_length_k)
+                cleaned_length = clean_length_value(cable_length_k)
+                if cleaned_length:
+                    new_row['Whip Length (ft)'] = cleaned_length
             else:
                 # Use the comprehensive length finder as fallback
                 length_value = find_length_columns(entry)
                 if length_value:
-                    new_row['Length (ft)'] = length_value
+                    new_row['Whip Length (ft)'] = length_value
             
             # Also populate individual source lengths if they exist
             source1_length = entry.get('Source 1 Length', '')
@@ -317,18 +316,18 @@ def create_order_entry_df(results, all_columns):
                     new_row['Phase'] = '3 Phase' if int(parts[0]) > 14 else '1 Phase'
                     
                     # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
-                    if new_row['Length (ft)']:
+                    if new_row['Whip Length (ft)']:
                         part_prefix = 'PW'
                         part_suffix = f"-{receptacle}T-D{item_counter:03d}SAL1234"
-                        new_row['Part Number'] = f"{part_prefix}{new_row['Length (ft)']}{part_suffix}"
+                        new_row['Part Number'] = f"{part_prefix}{new_row['Whip Length (ft)']}{part_suffix}"
                     
                     # Generate description
-                    new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Length (ft)', '')}ft"
+                    new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Whip Length (ft)', '')}ft"
                     new_row['Connector Type'] = "Backshell, Cast Aluminum, 15 Degree"
                     
                     # Example pricing (placeholder)
                     try:
-                        length_ft = int(float(new_row['Length (ft)'])) if new_row['Length (ft)'] else 0
+                        length_ft = int(float(new_row['Whip Length (ft)'])) if new_row['Whip Length (ft)'] else 0
                         unit_price = length_ft * 0.85  # Sample price calculation
                         new_row['Price Each'] = f"{unit_price:.2f}"
                         new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
@@ -350,18 +349,18 @@ def create_order_entry_df(results, all_columns):
                     new_row['Phase'] = '1 Phase'
                 
                 # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
-                if new_row['Length (ft)']:
+                if new_row['Whip Length (ft)']:
                     part_prefix = 'PW'
                     part_suffix = f"-{receptacle}T-D{item_counter:03d}SAL1234"
-                    new_row['Part Number'] = f"{part_prefix}{new_row['Length (ft)']}{part_suffix}"
+                    new_row['Part Number'] = f"{part_prefix}{new_row['Whip Length (ft)']}{part_suffix}"
                 
                 # Generate description
-                new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Length (ft)', '')}ft"
+                new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Whip Length (ft)', '')}ft"
                 new_row['Connector Type'] = "Backshell, Cast Aluminum, 15 Degree 60A"
                 
                 # Example pricing (placeholder)
                 try:
-                    length_ft = int(float(new_row['Length (ft)'])) if new_row['Length (ft)'] else 0
+                    length_ft = int(float(new_row['Whip Length (ft)'])) if new_row['Whip Length (ft)'] else 0
                     unit_price = length_ft * 0.95  # Sample price calculation
                     new_row['Price Each'] = f"{unit_price:.2f}"
                     new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
@@ -378,18 +377,18 @@ def create_order_entry_df(results, all_columns):
                 new_row['Phase'] = '3 Phase'
                 
                 # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
-                if new_row['Length (ft)']:
+                if new_row['Whip Length (ft)']:
                     part_prefix = 'PW'
                     part_suffix = f"-{receptacle}T-D{item_counter:03d}SAL1234"
-                    new_row['Part Number'] = f"{part_prefix}{new_row['Length (ft)']}{part_suffix}"
+                    new_row['Part Number'] = f"{part_prefix}{new_row['Whip Length (ft)']}{part_suffix}"
                 
                 # Generate description
-                new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Length (ft)', '')}ft"
+                new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Whip Length (ft)', '')}ft"
                 new_row['Connector Type'] = "CS-Series Connector"
                 
                 # Example pricing (placeholder)
                 try:
-                    length_ft = int(float(new_row['Length (ft)'])) if new_row['Length (ft)'] else 0
+                    length_ft = int(float(new_row['Whip Length (ft)'])) if new_row['Whip Length (ft)'] else 0
                     unit_price = length_ft * 1.05  # Sample price calculation
                     new_row['Price Each'] = f"{unit_price:.2f}"
                     new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
