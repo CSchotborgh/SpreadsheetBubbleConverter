@@ -177,11 +177,12 @@ def create_order_entry_df(results, all_columns):
     """
     # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
     # Whip Length (ft) in column D serves as the primary length field, removing redundant Length (ft)
+    # Added Source Pricing column to capture pricing data from source sheets
     order_entry_columns = [
         'Item', 'Qty', 'Receptacle', 'Whip Length (ft)', 'Tail Length (ft)', 
         'Cable Type', 'Color Code', 'Wire Color', 'Phase', 
         'AWG', 'Conduit Size', 'Voltage', 'Connector Type', 'Part Number', 
-        'Description', 'Price Each', 'Total Price', 'Circuit Breaker Info', 
+        'Description', 'Price Each', 'Total Price', 'Source Pricing', 'Circuit Breaker Info', 
         'Source Info', 'Source File', 'Source Sheet', 'Whip Label Source 1', 
         'Source 1 Length', 'Whip Label Source 2', 'Source 2 Length', 
         'Row #', 'Rack #', 'Conductors'
@@ -225,11 +226,26 @@ def create_order_entry_df(results, all_columns):
                 cleaned_length = clean_length_value(cable_length_k)
                 if cleaned_length and cleaned_length.isdigit() and 8 <= int(cleaned_length) <= 1000:
                     new_row['Whip Length (ft)'] = cleaned_length
+                else:
+                    # If it's not a valid length, it might be pricing data - store it separately
+                    new_row['Source Pricing'] = str(cable_length_k)
             else:
                 # Use the comprehensive length finder as fallback
                 length_value = find_length_columns(entry)
                 if length_value and length_value.isdigit() and 8 <= int(length_value) <= 1000:
                     new_row['Whip Length (ft)'] = length_value
+            
+            # Capture any pricing-like data that might have been in length fields
+            for col_name, col_value in entry.items():
+                if col_value and isinstance(col_value, (int, float, str)):
+                    try:
+                        # Check if it's a decimal value that looks like pricing
+                        float_val = float(str(col_value))
+                        if '.' in str(col_value) and float_val > 50 and 'price' not in col_name.lower():
+                            new_row['Source Pricing'] = str(col_value)
+                            break
+                    except:
+                        pass
             
             # Also populate individual source lengths if they exist
             source1_length = entry.get('Source 1 Length', '')
