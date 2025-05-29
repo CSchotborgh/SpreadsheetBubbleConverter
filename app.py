@@ -219,15 +219,16 @@ def create_order_entry_df(results, all_columns):
             
             # Primary length mapping - consolidate all length data into Whip Length (ft)
             # Priority order: 1. Cable Length from column K, 2. Column E data, 3. Other sources
+            # IMPORTANT: Only store clean integer length values, never pricing data
             cable_length_k = entry.get('Cable Length', '')
             if cable_length_k:
                 cleaned_length = clean_length_value(cable_length_k)
-                if cleaned_length:
+                if cleaned_length and cleaned_length.isdigit() and 8 <= int(cleaned_length) <= 1000:
                     new_row['Whip Length (ft)'] = cleaned_length
             else:
                 # Use the comprehensive length finder as fallback
                 length_value = find_length_columns(entry)
-                if length_value:
+                if length_value and length_value.isdigit() and 8 <= int(length_value) <= 1000:
                     new_row['Whip Length (ft)'] = length_value
             
             # Also populate individual source lengths if they exist
@@ -246,18 +247,19 @@ def create_order_entry_df(results, all_columns):
             tail_length = entry.get('Tail Length (ft)', '') or entry.get('Tail Length', '') or entry.get('TAIL LENGTH', '')
             
             # Use column E data first if available, otherwise fall back to other sources
+            # Make sure we only store clean length values, never pricing data
             if whip_length_col_e:
                 cleaned_whip = clean_length_value(whip_length_col_e)
-                if cleaned_whip:
+                if cleaned_whip and cleaned_whip.isdigit():  # Ensure it's only a clean integer
                     new_row['Whip Length (ft)'] = cleaned_whip
             elif whip_length_other:
                 cleaned_whip = clean_length_value(whip_length_other)
-                if cleaned_whip:
+                if cleaned_whip and cleaned_whip.isdigit():  # Ensure it's only a clean integer
                     new_row['Whip Length (ft)'] = cleaned_whip
             
             if tail_length:
                 cleaned_tail = clean_length_value(tail_length)
-                if cleaned_tail:
+                if cleaned_tail and cleaned_tail.isdigit():  # Ensure it's only a clean integer
                     new_row['Tail Length (ft)'] = cleaned_tail
             
             # Map row and rack numbers if available
