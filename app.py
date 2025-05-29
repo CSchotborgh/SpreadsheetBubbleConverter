@@ -77,6 +77,17 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
                                 if col_k_name in row_dict and row_dict[col_k_name]:
                                     row_dict['Cable Length'] = row_dict[col_k_name]
                             
+                            # Special handling for Whip Length in column E
+                            # Check if column E exists and map it to Whip Length
+                            if len(df.columns) > 4:  # Column E is index 4 (0-based)
+                                col_e_name = df.columns[4]
+                                if col_e_name in row_dict and row_dict[col_e_name]:
+                                    # Check if this is a whip length column by name or if it contains valid length data
+                                    if 'whip' in str(col_e_name).lower() or 'length' in str(col_e_name).lower():
+                                        row_dict['Whip Length (ft)'] = row_dict[col_e_name]
+                                    elif clean_length_value(row_dict[col_e_name]):  # Valid length data
+                                        row_dict['Whip Length (ft)'] = row_dict[col_e_name]
+                            
                             results[receptacle].append(row_dict)
         except Exception as e:
             st.warning(f"Error searching column '{col}': {str(e)}")
@@ -229,13 +240,25 @@ def create_order_entry_df(results, all_columns):
                 new_row['Source 2 Length'] = clean_length_value(source2_length)
             
             # Capture Whip Length and Tail Length specifically for PreSalOutputInfo
-            whip_length = entry.get('Whip Length (ft)', '') or entry.get('Whip Length', '') or entry.get('WHIP LENGTH', '')
+            # Priority: Column E data > explicit Whip Length columns > other sources
+            whip_length_col_e = entry.get('Whip Length (ft)', '')  # This comes from column E mapping
+            whip_length_other = entry.get('Whip Length', '') or entry.get('WHIP LENGTH', '')
             tail_length = entry.get('Tail Length (ft)', '') or entry.get('Tail Length', '') or entry.get('TAIL LENGTH', '')
             
-            if whip_length:
-                new_row['Whip Length (ft)'] = clean_length_value(whip_length)
+            # Use column E data first if available, otherwise fall back to other sources
+            if whip_length_col_e:
+                cleaned_whip = clean_length_value(whip_length_col_e)
+                if cleaned_whip:
+                    new_row['Whip Length (ft)'] = cleaned_whip
+            elif whip_length_other:
+                cleaned_whip = clean_length_value(whip_length_other)
+                if cleaned_whip:
+                    new_row['Whip Length (ft)'] = cleaned_whip
+            
             if tail_length:
-                new_row['Tail Length (ft)'] = clean_length_value(tail_length)
+                cleaned_tail = clean_length_value(tail_length)
+                if cleaned_tail:
+                    new_row['Tail Length (ft)'] = cleaned_tail
             
             # Map row and rack numbers if available
             row_number = entry.get('ROW #', '')
