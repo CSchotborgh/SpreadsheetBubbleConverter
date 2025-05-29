@@ -37,8 +37,9 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
     """
     results = {}
     
-    # Join patterns for regex search
-    pattern_str = '|'.join(receptacle_patterns)
+    # Join patterns for regex search, escape special regex characters
+    escaped_patterns = [re.escape(pattern) for pattern in receptacle_patterns]
+    pattern_str = '|'.join(escaped_patterns)
     
     # Search each column for receptacle patterns
     for col in df.columns:
@@ -176,14 +177,15 @@ def create_order_entry_df(results, all_columns):
         DataFrame in Order Entry format matching MasterBubbleUpLookup.xlsx
     """
     # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
+    # Moving Whip Length (ft) and Tail Length (ft) between columns C and D as requested
     order_entry_columns = [
-        'Item', 'Qty', 'Receptacle', 'Cable Type', 'Length (ft)', 'Color Code',
-        'Wire Color', 'Phase', 'AWG', 'Conduit Size', 'Voltage',
-        'Connector Type', 'Part Number', 'Description', 'Price Each',
-        'Total Price', 'Circuit Breaker Info', 'Source Info',
-        'Source File', 'Source Sheet', 'Whip Label Source 1', 'Source 1 Length',
-        'Whip Label Source 2', 'Source 2 Length', 'Row #', 'Rack #', 'Conductors',
-        'Whip Length (ft)', 'Tail Length (ft)'
+        'Item', 'Qty', 'Receptacle', 'Whip Length (ft)', 'Tail Length (ft)', 
+        'Cable Type', 'Length (ft)', 'Color Code', 'Wire Color', 'Phase', 
+        'AWG', 'Conduit Size', 'Voltage', 'Connector Type', 'Part Number', 
+        'Description', 'Price Each', 'Total Price', 'Circuit Breaker Info', 
+        'Source Info', 'Source File', 'Source Sheet', 'Whip Label Source 1', 
+        'Source 1 Length', 'Whip Label Source 2', 'Source 2 Length', 
+        'Row #', 'Rack #', 'Conductors'
     ]
     
     # Create a list to hold rows for the Order Entry format
