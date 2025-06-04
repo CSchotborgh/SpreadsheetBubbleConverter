@@ -548,12 +548,16 @@ def main():
     # List of receptacle patterns to search for
     st.header("Receptacle Patterns")
     receptacle_patterns = [
+        # Original patterns
         '460C9W', '460R9W', '530C6W', '530R6W', '560C6W', '560C9W',
         'L5-20R', 'L5-30R', 'L6-15R', 'L6-20R', 'L6-30R', 
         'L15-20R', 'L15-30R', 'L21-20R', 'L21-30R', 'L22-20R', 'L22-30R',
         'CS8264C', 'CS8364C', 'CS8269A', 'CS8369A', '9C54U2',
         'HBL460C9W', 'CS8369', 'L630R1', '5100C6W', 'IG L630R1',
-        'L2130R1', '530C6W (415)', '560C6W (415)', '5100C6W (415)'
+        'L2130R1', '530C6W (415)', '560C6W (415)', '5100C6W (415)',
+        # New patterns from Drawing List.xlsx
+        'L520R', 'L530R', 'L615R', 'L620R', 'L630R', 'L1520R', 'L1530R',
+        'L2120R', 'L2130R', 'L2230R'
     ]
     
     receptacle_text = st.text_area(
