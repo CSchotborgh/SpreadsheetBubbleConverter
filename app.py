@@ -379,7 +379,6 @@ def create_order_entry_df(results, all_columns):
             
             # Check conductors field first
             if isinstance(conductors, str):
-                import re
                 awg_match = re.search(r'#?(\d{1,2})\s*awg', conductors.lower())
                 if awg_match:
                     awg_value = awg_match.group(1)
