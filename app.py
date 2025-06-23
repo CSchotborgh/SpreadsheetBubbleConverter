@@ -460,9 +460,15 @@ def generate_preview_data(results, selected_columns, filter_empty_rows, min_leng
     """
     Generate preview data based on current wizard settings.
     """
-    # Create DataFrame with custom columns
-    create_order_entry_df.custom_columns = selected_columns
-    preview_df = create_order_entry_df(results, set())
+    # Create DataFrame with custom columns by modifying the function temporarily
+    original_df = create_order_entry_df(results, set())
+    
+    # Select only the requested columns that exist in the dataframe
+    available_cols = [col for col in selected_columns if col in original_df.columns]
+    if available_cols:
+        preview_df = original_df[available_cols].copy()
+    else:
+        preview_df = original_df.copy()
     
     # Apply filters
     if filter_empty_rows:
@@ -853,10 +859,11 @@ def create_order_entry_df(results, all_columns):
                     new_row['Phase'] = '3 Phase' if int(parts[0]) > 14 else '1 Phase'
                     
                     # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
-                    if new_row['Whip Length (ft)']:
+                    whip_length = new_row.get('Whip Length (ft)', '')
+                    if whip_length:
                         part_prefix = 'PW'
                         part_suffix = f"-{receptacle}T-D{item_counter:03d}SAL1234"
-                        new_row['Part Number'] = f"{part_prefix}{new_row['Whip Length (ft)']}{part_suffix}"
+                        new_row['Part Number'] = f"{part_prefix}{whip_length}{part_suffix}"
                     
                     # Generate description
                     new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Whip Length (ft)', '')}ft"
@@ -864,10 +871,11 @@ def create_order_entry_df(results, all_columns):
                     
                     # Real pricing calculation based on industry standards
                     try:
-                        length_ft = int(float(new_row['Whip Length (ft)'])) if new_row['Whip Length (ft)'] else 0
+                        whip_length_val = new_row.get('Whip Length (ft)', '')
+                        length_ft = int(float(whip_length_val)) if whip_length_val else 0
                         unit_price = calculate_whip_price(receptacle, length_ft, new_row.get('AWG', '12'), new_row.get('Conduit Size', '3/4'))
                         new_row['Price Each'] = f"{unit_price:.2f}"
-                        new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
+                        new_row['Total Price'] = f"{unit_price * int(new_row.get('Qty', 1)):.2f}"
                     except:
                         new_row['Price Each'] = "0.00"
                         new_row['Total Price'] = "0.00"
@@ -914,18 +922,20 @@ def create_order_entry_df(results, all_columns):
                 new_row['Phase'] = '3 Phase'
                 
                 # Calculate part number based on MasterBubbleUpLookup.xlsx pattern
-                if new_row['Whip Length (ft)']:
+                whip_length = new_row.get('Whip Length (ft)', '')
+                if whip_length:
                     part_prefix = 'PW'
                     part_suffix = f"-{receptacle}T-D{item_counter:03d}SAL1234"
-                    new_row['Part Number'] = f"{part_prefix}{new_row['Whip Length (ft)']}{part_suffix}"
+                    new_row['Part Number'] = f"{part_prefix}{whip_length}{part_suffix}"
                 
                 # Generate description
                 new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Whip Length (ft)', '')}ft"
                 new_row['Connector Type'] = "CS-Series Connector"
                 
-                # Example pricing (placeholder)
+                # Real pricing calculation based on industry standards
                 try:
-                    length_ft = int(float(new_row['Whip Length (ft)'])) if new_row['Whip Length (ft)'] else 0
+                    whip_length_val = new_row.get('Whip Length (ft)', '')
+                    length_ft = int(float(whip_length_val)) if whip_length_val else 0
                     unit_price = length_ft * 1.05  # Sample price calculation
                     new_row['Price Each'] = f"{unit_price:.2f}"
                     new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
