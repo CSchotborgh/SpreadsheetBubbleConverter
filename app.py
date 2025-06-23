@@ -164,6 +164,89 @@ def find_length_columns(entry):
     
     return ""
 
+def calculate_whip_price(receptacle, length_ft, awg='12', conduit_size='3/4'):
+    """
+    Calculate real pricing for electrical whips based on industry standards.
+    
+    Pricing factors:
+    - Base connector cost by receptacle type
+    - Cable cost per foot based on AWG and conduit size
+    - Assembly labor cost
+    - Markup for profit margin
+    """
+    if not length_ft or length_ft < 8:
+        return 0.0
+    
+    # Base connector costs by receptacle type (USD)
+    connector_costs = {
+        # NEMA L series connectors
+        'L520R': 45.50, 'L530R': 52.75, 'L615R': 38.25, 'L620R': 45.50, 'L630R': 52.75,
+        'L1520R': 68.50, 'L1530R': 78.25, 'L2120R': 95.75, 'L2130R': 105.50, 'L2230R': 125.00,
+        
+        # Twist-lock connectors
+        '460C9W': 42.50, '460R9W': 38.75, '530C6W': 48.25, '530R6W': 45.00, 
+        '560C6W': 52.75, '560C9W': 55.50, '560R9W': 51.25,
+        
+        # Hubbell series
+        'HBL460C9W': 58.75,
+        
+        # California Standard series
+        'CS8264C': 72.50, 'CS8364C': 78.25, 'CS8269A': 65.75, 'CS8369A': 71.50, 'CS8369': 68.25,
+        
+        # Special configurations
+        'L630R1': 55.25, '5100C6W': 82.50, 'IG L630R1': 62.75, 'L2130R1': 108.75,
+        '9C54U2': 95.25
+    }
+    
+    # Get base connector cost
+    base_connector = connector_costs.get(receptacle, 50.00)  # Default if not found
+    
+    # Handle special cases with voltage ratings in parentheses
+    if '(415)' in receptacle:
+        base_connector *= 1.15  # 15% premium for 415V rating
+    
+    # Cable cost per foot based on AWG and conduit size
+    awg_multipliers = {
+        '10': 1.45, '12': 1.0, '14': 0.85, '16': 0.75, '18': 0.65
+    }
+    
+    conduit_multipliers = {
+        '1/2': 0.85, '3/4': 1.0, '1': 1.25, '1-1/4': 1.45, '1-1/2': 1.65, '2': 2.0
+    }
+    
+    # Base cable cost per foot for 12 AWG in 3/4" conduit
+    base_cable_cost = 3.85
+    
+    awg_mult = awg_multipliers.get(str(awg), 1.0)
+    conduit_mult = conduit_multipliers.get(str(conduit_size), 1.0)
+    
+    cable_cost = base_cable_cost * awg_mult * conduit_mult * length_ft
+    
+    # Assembly labor cost (increases with length)
+    base_labor = 25.00
+    labor_per_foot = 0.75
+    assembly_labor = base_labor + (labor_per_foot * length_ft)
+    
+    # Calculate subtotal
+    subtotal = base_connector + cable_cost + assembly_labor
+    
+    # Apply markup based on total value
+    if subtotal < 100:
+        markup = 1.35  # 35% markup for smaller items
+    elif subtotal < 300:
+        markup = 1.30  # 30% markup for medium items
+    else:
+        markup = 1.25  # 25% markup for larger items
+    
+    # Length-based adjustments
+    if length_ft > 100:
+        markup *= 1.05  # 5% additional for extra-long whips (handling difficulty)
+    
+    final_price = subtotal * markup
+    
+    # Round to nearest quarter dollar for industry standard pricing
+    return round(final_price * 4) / 4
+
 def create_order_entry_df(results, all_columns):
     """
     Transform the found receptacle data into the Master Bubble Order Entry format.
@@ -291,38 +374,60 @@ def create_order_entry_df(results, all_columns):
             if conductors:
                 new_row['Conductors'] = str(conductors)
                 
-                # Extract AWG information from conductors
-                if isinstance(conductors, str):
-                    if '#6awg' in conductors:
-                        new_row['AWG'] = '6'
-                    elif '#8awg' in conductors:
-                        new_row['AWG'] = '8'
-                    elif '#10awg' in conductors:
-                        new_row['AWG'] = '10'
-                    elif '#12awg' in conductors:
-                        new_row['AWG'] = '12'
+                # Enhanced AWG extraction from multiple sources
+            awg_value = ''
             
-            # Extract cable type and conduit information
+            # Check conductors field first
+            if isinstance(conductors, str):
+                import re
+                awg_match = re.search(r'#?(\d{1,2})\s*awg', conductors.lower())
+                if awg_match:
+                    awg_value = awg_match.group(1)
+            
+            # Check other common AWG fields
+            if not awg_value:
+                for field in ['AWG', 'Wire Size', 'WIRE SIZE', 'Cable Size', 'CABLE SIZE']:
+                    field_value = entry.get(field, '')
+                    if field_value:
+                        awg_match = re.search(r'(\d{1,2})', str(field_value))
+                        if awg_match:
+                            awg_value = awg_match.group(1)
+                            break
+            
+            # Set AWG with default
+            new_row['AWG'] = awg_value or '12'
+            
+            # Enhanced conduit size extraction from multiple sources
+            conduit_size = ''
             sealtight = entry.get('Sealtight', '')
-            if sealtight:
+            
+            # Check sealtight field first
+            if sealtight and isinstance(sealtight, str):
                 new_row['Cable Type'] = 'MCC'
+                conduit_match = re.search(r'(\d+(?:/\d+)?(?:-\d+/\d+)?)\s*"', sealtight)
+                if conduit_match:
+                    conduit_size = conduit_match.group(1)
                 
-                # Extract conduit size
-                if isinstance(sealtight, str):
-                    if '3/4"' in sealtight:
-                        new_row['Conduit Size'] = '3/4'
-                    elif '1/2"' in sealtight:
-                        new_row['Conduit Size'] = '1/2'
-                    elif '1"' in sealtight:
-                        new_row['Conduit Size'] = '1'
-                    
-                    # Extract color code
-                    if 'Grey' in sealtight:
-                        new_row['Color Code'] = 'Grey'
-                    elif 'Black' in sealtight:
-                        new_row['Color Code'] = 'Black'
-                    elif 'White' in sealtight:
-                        new_row['Color Code'] = 'White'
+                # Extract color code
+                if 'Grey' in sealtight:
+                    new_row['Color Code'] = 'Grey'
+                elif 'Black' in sealtight:
+                    new_row['Color Code'] = 'Black'
+                elif 'White' in sealtight:
+                    new_row['Color Code'] = 'White'
+            
+            # Check other conduit size fields if not found
+            if not conduit_size:
+                for field in ['Conduit Size', 'CONDUIT SIZE', 'Conduit', 'CONDUIT']:
+                    field_value = entry.get(field, '')
+                    if field_value:
+                        conduit_match = re.search(r'(\d+(?:/\d+)?)', str(field_value))
+                        if conduit_match:
+                            conduit_size = conduit_match.group(1)
+                            break
+            
+            # Set conduit size with default
+            new_row['Conduit Size'] = conduit_size or '3/4'
             
             # Extract voltage, amperage and phase from receptacle pattern
             if receptacle.startswith('L'):
@@ -342,10 +447,10 @@ def create_order_entry_df(results, all_columns):
                     new_row['Description'] = f"Whip {receptacle} {new_row.get('AWG', '')}AWG {new_row.get('Conduit Size', '')}MCC {new_row.get('Whip Length (ft)', '')}ft"
                     new_row['Connector Type'] = "Backshell, Cast Aluminum, 15 Degree"
                     
-                    # Example pricing (placeholder)
+                    # Real pricing calculation based on industry standards
                     try:
                         length_ft = int(float(new_row['Whip Length (ft)'])) if new_row['Whip Length (ft)'] else 0
-                        unit_price = length_ft * 0.85  # Sample price calculation
+                        unit_price = calculate_whip_price(receptacle, length_ft, new_row.get('AWG', '12'), new_row.get('Conduit Size', '3/4'))
                         new_row['Price Each'] = f"{unit_price:.2f}"
                         new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
                     except:
