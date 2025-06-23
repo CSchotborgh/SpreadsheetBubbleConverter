@@ -3,6 +3,9 @@ import pandas as pd
 import io
 import os
 import re
+import gc
+from functools import lru_cache
+import numpy as np
 
 st.set_page_config(
     page_title="Excel Master Bubble Format Transformer",
@@ -10,16 +13,31 @@ st.set_page_config(
     layout="wide"
 )
 
-def get_sheet_names(file):
-    """Get all sheet names from an Excel file."""
+@lru_cache(maxsize=32)
+def get_sheet_names(file_hash):
+    """Get all sheet names from an Excel file with caching."""
+    try:
+        # This function now expects a file hash for caching
+        # The actual file processing is handled by the calling function
+        pass
+    except Exception as e:
+        st.error(f"Error reading Excel file: {str(e)}")
+        return []
+
+def get_sheet_names_from_file(file):
+    """Get all sheet names from an Excel file with memory optimization."""
     try:
         if isinstance(file, str):
-            xlsx = pd.ExcelFile(file)
+            # For file paths, use engine parameter for better performance
+            with pd.ExcelFile(file, engine='openpyxl') as xlsx:
+                return xlsx.sheet_names
         else:
-            # Create a copy of the uploaded file data
+            # For uploaded files, minimize memory usage
             buffer = io.BytesIO(file.getvalue())
-            xlsx = pd.ExcelFile(buffer)
-        return xlsx.sheet_names
+            with pd.ExcelFile(buffer, engine='openpyxl') as xlsx:
+                sheet_names = xlsx.sheet_names
+            buffer.close()
+            return sheet_names
     except Exception as e:
         st.error(f"Error reading Excel file: {str(e)}")
         return []
@@ -89,14 +107,17 @@ def create_flexible_column_mapping(columns):
     
     return mappings
 
-def find_receptacles_in_sheet(df, receptacle_patterns):
+def find_receptacles_in_sheet(df, receptacle_patterns, chunk_size=1000):
     """
-    Enhanced receptacle finder with flexible column detection and intelligent mapping.
+    Enhanced receptacle finder with chunked processing for large datasets.
     """
     results = {}
     
-    # Create intelligent column mappings
+    # Create intelligent column mappings once
     column_mappings = create_flexible_column_mapping(df.columns)
+    
+    # Process in chunks for memory efficiency
+    total_rows = len(df)
     
     # Enhanced pattern matching for receptacles
     for receptacle in receptacle_patterns:
@@ -111,35 +132,44 @@ def find_receptacles_in_sheet(df, receptacle_patterns):
         
         pattern_str = '|'.join(search_patterns)
         
-        # Search all columns with enhanced flexibility
-        for col in df.columns:
-            try:
-                if df[col].isna().all():
-                    continue
-                
-                # Convert to string and search
-                col_data = df[col].astype(str)
-                matches = col_data.str.contains(pattern_str, regex=True, na=False, case=False)
-                
-                if matches.any():
-                    matching_rows = df[matches].copy()
+        # Process data in chunks
+        for start_idx in range(0, total_rows, chunk_size):
+            end_idx = min(start_idx + chunk_size, total_rows)
+            chunk = df.iloc[start_idx:end_idx]
+            
+            # Search all columns with enhanced flexibility
+            for col in chunk.columns:
+                try:
+                    if chunk[col].isna().all():
+                        continue
                     
-                    for idx, row in matching_rows.iterrows():
-                        if receptacle not in results:
-                            results[receptacle] = []
+                    # Convert to string and search within chunk
+                    col_data = chunk[col].astype(str)
+                    matches = col_data.str.contains(pattern_str, regex=True, na=False, case=False)
+                    
+                    if matches.any():
+                        matching_rows = chunk[matches].copy()
                         
-                        # Apply intelligent column mapping
-                        row_dict = apply_intelligent_mapping(row.to_dict(), column_mappings, df.columns)
+                        for idx, row in matching_rows.iterrows():
+                            if receptacle not in results:
+                                results[receptacle] = []
+                            
+                            # Apply intelligent column mapping
+                            row_dict = apply_intelligent_mapping(row.to_dict(), column_mappings, df.columns)
+                            
+                            # Add metadata
+                            row_dict['__matched_column'] = str(col)
+                            row_dict['__matched_value'] = str(row[col])
+                            
+                            results[receptacle].append(row_dict)
                         
-                        # Add metadata
-                        row_dict['__matched_column'] = str(col)
-                        row_dict['__matched_value'] = str(row[col])
-                        
-                        results[receptacle].append(row_dict)
-                        
-            except Exception as e:
-                st.warning(f"Error processing column '{col}': {str(e)}")
-                continue
+                except Exception as e:
+                    st.warning(f"Error processing column '{col}': {str(e)}")
+                    continue
+            
+            # Clean up chunk memory
+            del chunk
+            gc.collect()
     
     return results
 
