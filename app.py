@@ -460,15 +460,25 @@ def generate_preview_data(results, selected_columns, filter_empty_rows, min_leng
     """
     Generate preview data based on current wizard settings.
     """
-    # Create DataFrame with custom columns by modifying the function temporarily
-    original_df = create_order_entry_df(results, set())
+    # Create DataFrame - function returns a dictionary with 'Order Entry' key
+    df_dict = create_order_entry_df(results, set())
+    
+    # Extract the DataFrame from the dictionary
+    if isinstance(df_dict, dict) and 'Order Entry' in df_dict:
+        original_df = df_dict['Order Entry']
+    else:
+        # Fallback if structure is different
+        original_df = pd.DataFrame()
     
     # Select only the requested columns that exist in the dataframe
-    available_cols = [col for col in selected_columns if col in original_df.columns]
-    if available_cols:
-        preview_df = original_df[available_cols].copy()
+    if not original_df.empty:
+        available_cols = [col for col in selected_columns if col in original_df.columns]
+        if available_cols:
+            preview_df = original_df[available_cols].copy()
+        else:
+            preview_df = original_df.copy()
     else:
-        preview_df = original_df.copy()
+        preview_df = pd.DataFrame()
     
     # Apply filters
     if filter_empty_rows:
