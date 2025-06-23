@@ -24,77 +24,230 @@ def get_sheet_names(file):
         st.error(f"Error reading Excel file: {str(e)}")
         return []
 
+def create_flexible_column_mapping(columns):
+    """
+    Create intelligent column mappings based on content and position analysis.
+    """
+    mappings = {}
+    
+    for i, col in enumerate(columns):
+        col_str = str(col).lower().strip()
+        col_clean = re.sub(r'[^\w\s]', ' ', col_str)  # Replace special chars with spaces
+        words = col_clean.split()
+        
+        # Length-related columns with flexible matching
+        length_indicators = ['length', 'len', 'ft', 'feet', 'long']
+        cable_indicators = ['cable', 'whip', 'cord', 'wire', 'lead']
+        
+        if any(w in words for w in length_indicators):
+            if any(w in words for w in ['whip', 'tail']):
+                mappings[col] = 'Whip Length'
+            elif any(w in words for w in ['cable', 'cord']):
+                mappings[col] = 'Cable Length'
+            elif any(w in words for w in ['tail', 'end']):
+                mappings[col] = 'Tail Length'
+            else:
+                mappings[col] = 'Length'
+        
+        # Position-based intelligent mapping
+        elif i == 4:  # Column E - commonly used for lengths
+            if any(keyword in col_str for keyword in ['length', 'size', 'ft', 'feet']) or col_str in ['e', 'column e']:
+                mappings[col] = 'Whip Length (ft)'
+        elif i == 10:  # Column K - often cable specs
+            if any(keyword in col_str for keyword in ['length', 'cable', 'wire', 'spec']) or col_str in ['k', 'column k']:
+                mappings[col] = 'Cable Length'
+        
+        # Wire specifications
+        elif any(w in words for w in ['awg', 'gauge', 'wire', 'conductor']):
+            if any(w in words for w in ['size', 'awg', 'gauge']):
+                mappings[col] = 'AWG'
+            elif any(w in words for w in ['conductor', 'count']):
+                mappings[col] = 'Conductors'
+        
+        # Conduit and flex specifications
+        elif any(w in words for w in ['conduit', 'flex', 'sealtight', 'liquid', 'tight']):
+            mappings[col] = 'Sealtight'
+        
+        # Receptacle identifiers
+        elif any(w in words for w in ['receptacle', 'recep', 'connector', 'plug', 'outlet', 'device']):
+            mappings[col] = 'Receptacle'
+        
+        # Quantity indicators
+        elif any(w in words for w in ['qty', 'quantity', 'count', 'number', 'num', 'ea', 'each']):
+            mappings[col] = 'Qty'
+        
+        # Location indicators
+        elif any(w in words for w in ['row', 'rack', 'panel', 'location', 'pos', 'position']):
+            if any(w in words for w in ['row', 'r']):
+                mappings[col] = 'ROW #'
+            elif any(w in words for w in ['rack', 'cabinet']):
+                mappings[col] = 'RACK#'
+        
+        # Pricing indicators
+        elif any(w in words for w in ['price', 'cost', 'rate', 'dollar', 'amount', 'value']):
+            mappings[col] = 'Source Pricing'
+    
+    return mappings
+
 def find_receptacles_in_sheet(df, receptacle_patterns):
     """
-    Find all rows containing receptacle numbers from the given list.
-    
-    Args:
-        df: DataFrame to search in
-        receptacle_patterns: List of receptacle patterns to search for
-        
-    Returns:
-        Dictionary mapping receptacles to rows containing them
+    Enhanced receptacle finder with flexible column detection and intelligent mapping.
     """
     results = {}
     
-    # Join patterns for regex search, escape special regex characters
-    escaped_patterns = [re.escape(pattern) for pattern in receptacle_patterns]
-    pattern_str = '|'.join(escaped_patterns)
+    # Create intelligent column mappings
+    column_mappings = create_flexible_column_mapping(df.columns)
     
-    # Search each column for receptacle patterns
-    for col in df.columns:
-        try:
-            # Skip columns that are all NaN
-            if df[col].isna().all():
-                continue
+    # Enhanced pattern matching for receptacles
+    for receptacle in receptacle_patterns:
+        # Create multiple search patterns for each receptacle
+        search_patterns = [
+            re.escape(receptacle),  # Exact match
+            f'\\b{re.escape(receptacle)}\\b',  # Word boundary match
+            f'{re.escape(receptacle)}\\s*\\([^)]*\\)',  # With parentheses (415)
+            f'HBL\\s*{re.escape(receptacle)}',  # Hubbell prefix
+            f'IG\\s+{re.escape(receptacle)}',  # IG prefix
+        ]
+        
+        pattern_str = '|'.join(search_patterns)
+        
+        # Search all columns with enhanced flexibility
+        for col in df.columns:
+            try:
+                if df[col].isna().all():
+                    continue
                 
-            # Convert column to string for regex matching
-            col_data = df[col].astype(str)
-            
-            # Find rows with matches
-            matches = col_data.str.contains(pattern_str, regex=True, na=False)
-            
-            if matches.any():
-                matching_rows = df[matches].copy()
+                # Convert to string and search
+                col_data = df[col].astype(str)
+                matches = col_data.str.contains(pattern_str, regex=True, na=False, case=False)
                 
-                # Find specific receptacle that matched
-                for receptacle in receptacle_patterns:
+                if matches.any():
+                    matching_rows = df[matches].copy()
+                    
                     for idx, row in matching_rows.iterrows():
-                        cell_value = str(row[col])
-                        if receptacle in cell_value:
-                            if receptacle not in results:
-                                results[receptacle] = []
-                            
-                            # Make a copy of the row as a dictionary
-                            row_dict = row.to_dict()
-                            # Add source column name for reference
-                            row_dict['__matched_column'] = str(col)
-                            row_dict['__matched_value'] = cell_value
-                            
-                            # Special handling for Cable Length in column K
-                            # Check if column K exists and map it to Cable Length
-                            if len(df.columns) > 10:  # Column K is index 10 (0-based)
-                                col_k_name = df.columns[10]
-                                if col_k_name in row_dict and row_dict[col_k_name]:
-                                    row_dict['Cable Length'] = row_dict[col_k_name]
-                            
-                            # Special handling for Whip Length in column E
-                            # Check if column E exists and map it to Whip Length
-                            if len(df.columns) > 4:  # Column E is index 4 (0-based)
-                                col_e_name = df.columns[4]
-                                if col_e_name in row_dict and row_dict[col_e_name]:
-                                    # Check if this is a whip length column by name or if it contains valid length data
-                                    if 'whip' in str(col_e_name).lower() or 'length' in str(col_e_name).lower():
-                                        row_dict['Whip Length (ft)'] = row_dict[col_e_name]
-                                    elif clean_length_value(row_dict[col_e_name]):  # Valid length data
-                                        row_dict['Whip Length (ft)'] = row_dict[col_e_name]
-                            
-                            results[receptacle].append(row_dict)
-        except Exception as e:
-            st.warning(f"Error searching column '{col}': {str(e)}")
-            continue
+                        if receptacle not in results:
+                            results[receptacle] = []
+                        
+                        # Apply intelligent column mapping
+                        row_dict = apply_intelligent_mapping(row.to_dict(), column_mappings, df.columns)
+                        
+                        # Add metadata
+                        row_dict['__matched_column'] = str(col)
+                        row_dict['__matched_value'] = str(row[col])
+                        
+                        results[receptacle].append(row_dict)
+                        
+            except Exception as e:
+                st.warning(f"Error processing column '{col}': {str(e)}")
+                continue
     
     return results
+
+def apply_intelligent_mapping(row_dict, column_mappings, original_columns):
+    """
+    Apply intelligent column mappings with enhanced data extraction.
+    """
+    mapped_dict = {}
+    
+    # Apply known mappings
+    for original_key, value in row_dict.items():
+        if original_key in column_mappings:
+            mapped_key = column_mappings[original_key]
+            mapped_dict[mapped_key] = value
+        
+        # Preserve original keys
+        mapped_dict[original_key] = value
+    
+    # Enhanced positional mapping with content validation
+    if len(original_columns) > 4:  # Column E
+        col_e_name = original_columns[4]
+        col_e_value = row_dict.get(col_e_name)
+        
+        if col_e_value and clean_length_value(col_e_value):
+            mapped_dict['Whip Length (ft)'] = col_e_value
+        elif col_e_value and any(keyword in str(col_e_name).lower() for keyword in ['length', 'whip', 'size']):
+            mapped_dict['Whip Length (ft)'] = col_e_value
+    
+    if len(original_columns) > 10:  # Column K
+        col_k_name = original_columns[10]
+        col_k_value = row_dict.get(col_k_name)
+        
+        if col_k_value and (clean_length_value(col_k_value) or 
+                           any(keyword in str(col_k_name).lower() for keyword in ['cable', 'length', 'wire'])):
+            mapped_dict['Cable Length'] = col_k_value
+    
+    # Smart extraction for commonly missed fields
+    for key, value in row_dict.items():
+        if not value:
+            continue
+        
+        # Check if value is NaN using pandas
+        try:
+            if pd.isna(value):
+                continue
+        except:
+            pass  # If pd.isna fails, continue processing
+            
+        key_lower = str(key).lower()
+        value_str = str(value).lower()
+        
+        # AWG detection in various formats
+        if not mapped_dict.get('AWG'):
+            awg_match = re.search(r'#?(\d{1,2})\s*awg', value_str)
+            if awg_match:
+                mapped_dict['AWG'] = awg_match.group(1)
+            elif 'awg' in key_lower or 'wire' in key_lower:
+                wire_match = re.search(r'\d{1,2}', value_str)
+                if wire_match:
+                    mapped_dict['AWG'] = wire_match.group()
+        
+        # Conduit size detection with enhanced patterns
+        if not mapped_dict.get('Conduit Size'):
+            conduit_patterns = [
+                r'(\d+(?:/\d+)?(?:-\d+/\d+)?)\s*["\s]',  # Standard sizes with quotes
+                r'(\d+/\d+)\s*(?:inch|in\.?)?',  # Fractional sizes
+                r'(\d+)\s*(?:inch|in\.?|")',  # Whole number sizes
+            ]
+            
+            for pattern in conduit_patterns:
+                conduit_match = re.search(pattern, value_str)
+                if conduit_match:
+                    mapped_dict['Conduit Size'] = conduit_match.group(1)
+                    break
+            
+            # Fallback for conduit-related fields
+            if not mapped_dict.get('Conduit Size') and ('conduit' in key_lower or 'sealtight' in key_lower):
+                size_match = re.search(r'(\d+(?:/\d+)?)', value_str)
+                if size_match:
+                    mapped_dict['Conduit Size'] = size_match.group(1)
+        
+        # Enhanced length detection in free text
+        if not mapped_dict.get('Whip Length (ft)') and not mapped_dict.get('Length'):
+            length_value = clean_length_value(value)
+            if length_value:
+                if 'whip' in key_lower or 'tail' in key_lower:
+                    mapped_dict['Whip Length (ft)'] = length_value
+                elif any(word in key_lower for word in ['cable', 'length', 'cord', 'wire']):
+                    mapped_dict['Length'] = length_value
+        
+        # Quantity detection from various formats
+        if not mapped_dict.get('Qty'):
+            if any(word in key_lower for word in ['qty', 'quantity', 'count', 'each', 'ea']):
+                qty_match = re.search(r'(\d+)', value_str)
+                if qty_match:
+                    mapped_dict['Qty'] = qty_match.group(1)
+        
+        # Voltage detection
+        if not mapped_dict.get('Voltage'):
+            voltage_match = re.search(r'(\d+)\s*(?:v|volt)', value_str)
+            if voltage_match or 'volt' in key_lower:
+                if voltage_match:
+                    mapped_dict['Voltage'] = f"{voltage_match.group(1)}V"
+                elif re.search(r'\d+', value_str):
+                    volt_num = re.search(r'\d+', value_str).group()
+                    mapped_dict['Voltage'] = f"{volt_num}V"
+    
+    return mapped_dict
 
 def clean_length_value(value):
     """
