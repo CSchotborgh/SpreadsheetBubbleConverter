@@ -249,6 +249,262 @@ def apply_intelligent_mapping(row_dict, column_mappings, original_columns):
     
     return mapped_dict
 
+def render_export_wizard(results, all_columns):
+    """
+    Render the customizable export format wizard with live preview.
+    """
+    st.header("🎯 Export Format Wizard")
+    st.write("Customize your export format and preview the results before downloading.")
+    
+    # Initialize session state for wizard
+    if 'wizard_columns' not in st.session_state:
+        st.session_state.wizard_columns = []
+    if 'wizard_format' not in st.session_state:
+        st.session_state.wizard_format = "Excel (.xlsx)"
+    
+    # Sidebar for wizard controls
+    with st.sidebar:
+        st.subheader("Export Configuration")
+        
+        # Export format selection
+        export_format = st.selectbox(
+            "Export Format",
+            ["Excel (.xlsx)", "CSV (.csv)", "Tab-delimited (.txt)"],
+            help="Choose the output file format"
+        )
+        st.session_state.wizard_format = export_format
+        
+        # Template selection
+        template_option = st.selectbox(
+            "Output Template",
+            ["Master Bubble Format", "PreSal Output Info", "Custom Layout"],
+            help="Select a predefined template or create custom layout"
+        )
+        
+        # File naming options
+        st.subheader("File Naming")
+        filename_base = st.text_input(
+            "Base Filename",
+            value="TransformedData",
+            help="Base name for the exported file"
+        )
+        
+        include_timestamp = st.checkbox(
+            "Include Timestamp",
+            value=True,
+            help="Add timestamp to filename"
+        )
+        
+        include_receptacle_count = st.checkbox(
+            "Include Receptacle Count",
+            value=False,
+            help="Add number of receptacles found to filename"
+        )
+    
+    # Main wizard content
+    col1, col2 = st.columns([1, 1])
+    
+    with col1:
+        st.subheader("Column Selection & Ordering")
+        
+        # Get all available columns from the data
+        available_columns = set()
+        for receptacle_data in results.values():
+            for entry in receptacle_data:
+                available_columns.update(entry.keys())
+        
+        # Remove metadata columns
+        available_columns = [col for col in sorted(available_columns) 
+                           if not col.startswith('__')]
+        
+        # Predefined templates
+        if template_option == "Master Bubble Format":
+            default_selected = [
+                'Item', 'Qty', 'Receptacle', 'Whip Length (ft)', 'Tail Length (ft)', 
+                'Cable Type', 'AWG', 'Conduit Size', 'Voltage', 'Part Number', 
+                'Description', 'Price Each', 'Total Price'
+            ]
+        elif template_option == "PreSal Output Info":
+            default_selected = [
+                'Item', 'Qty', 'Receptacle', 'Whip Length (ft)', 'Tail Length (ft)',
+                'Cable Type', 'AWG', 'Conduit Size', 'Source File', 'Source Sheet'
+            ]
+        else:  # Custom Layout
+            default_selected = available_columns[:10] if len(available_columns) >= 10 else available_columns
+        
+        # Filter to only include columns that exist in data
+        default_selected = [col for col in default_selected if col in available_columns]
+        
+        # Column selector
+        selected_columns = st.multiselect(
+            "Select Columns to Export",
+            options=available_columns,
+            default=default_selected,
+            help="Choose which columns to include in the export"
+        )
+        st.session_state.wizard_columns = selected_columns
+        
+        # Data filtering options
+        st.subheader("Data Filtering")
+        
+        filter_empty_rows = st.checkbox(
+            "Remove Empty Rows",
+            value=True,
+            help="Remove rows where key fields are empty"
+        )
+        
+        filter_by_length = st.checkbox(
+            "Filter by Length Range",
+            value=False,
+            help="Only include whips within specified length range"
+        )
+        
+        if filter_by_length:
+            min_length = st.number_input("Minimum Length (ft):", min_value=0, value=8)
+            max_length = st.number_input("Maximum Length (ft):", min_value=0, value=200)
+        else:
+            min_length = max_length = None
+        
+        filter_by_receptacle = st.checkbox(
+            "Filter by Receptacle Types",
+            value=False,
+            help="Only include specific receptacle types"
+        )
+        
+        if filter_by_receptacle:
+            available_receptacles = list(results.keys())
+            selected_receptacles = st.multiselect(
+                "Select Receptacle Types:",
+                options=available_receptacles,
+                default=available_receptacles
+            )
+        else:
+            selected_receptacles = list(results.keys())
+    
+    with col2:
+        st.subheader("Live Preview")
+        
+        if selected_columns and results:
+            # Generate preview data
+            preview_df = generate_preview_data(
+                results, 
+                selected_columns, 
+                filter_empty_rows,
+                min_length,
+                max_length,
+                selected_receptacles
+            )
+            
+            if not preview_df.empty:
+                # Show preview statistics
+                col_stat1, col_stat2 = st.columns(2)
+                with col_stat1:
+                    st.metric("Total Rows", len(preview_df))
+                with col_stat2:
+                    st.metric("Total Columns", len(selected_columns))
+                
+                # Show preview table (limited rows)
+                st.write("**Preview (first 10 rows):**")
+                st.dataframe(
+                    preview_df.head(10),
+                    use_container_width=True,
+                    hide_index=True
+                )
+                
+                # Export section
+                st.subheader("Export Options")
+                
+                # Generate filename
+                import datetime
+                timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S") if include_timestamp else ""
+                receptacle_count = f"_{len(results)}receptacles" if include_receptacle_count else ""
+                
+                if export_format == "Excel (.xlsx)":
+                    extension = ".xlsx"
+                elif export_format == "CSV (.csv)":
+                    extension = ".csv"
+                else:  # Tab-delimited
+                    extension = ".txt"
+                
+                final_filename = f"{filename_base}{receptacle_count}{timestamp}{extension}"
+                
+                st.write(f"**Output filename:** `{final_filename}`")
+                
+                # Export button
+                if st.button("📥 Download Custom Export", type="primary"):
+                    download_data = generate_export_data(
+                        preview_df, 
+                        export_format, 
+                        final_filename
+                    )
+                    
+                    if export_format == "Excel (.xlsx)":
+                        mime_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    elif export_format == "CSV (.csv)":
+                        mime_type = "text/csv"
+                    else:
+                        mime_type = "text/plain"
+                    
+                    st.download_button(
+                        label=f"Download {final_filename}",
+                        data=download_data,
+                        file_name=final_filename,
+                        mime=mime_type
+                    )
+            else:
+                st.warning("No data matches the current filter criteria.")
+        else:
+            st.info("Select columns to see preview.")
+
+def generate_preview_data(results, selected_columns, filter_empty_rows, min_length, max_length, selected_receptacles):
+    """
+    Generate preview data based on current wizard settings.
+    """
+    # Create DataFrame with custom columns
+    create_order_entry_df.custom_columns = selected_columns
+    preview_df = create_order_entry_df(results, set())
+    
+    # Apply filters
+    if filter_empty_rows:
+        # Remove rows where key columns are empty
+        key_columns = ['Receptacle', 'Whip Length (ft)']
+        for col in key_columns:
+            if col in preview_df.columns:
+                preview_df = preview_df[preview_df[col].notna() & (preview_df[col] != '')]
+    
+    if min_length is not None and max_length is not None and 'Whip Length (ft)' in preview_df.columns:
+        # Filter by length range
+        def is_valid_length(length_val):
+            try:
+                length_num = float(str(length_val))
+                return min_length <= length_num <= max_length
+            except:
+                return False
+        
+        preview_df = preview_df[preview_df['Whip Length (ft)'].apply(is_valid_length)]
+    
+    if selected_receptacles and 'Receptacle' in preview_df.columns:
+        # Filter by receptacle types
+        preview_df = preview_df[preview_df['Receptacle'].isin(selected_receptacles)]
+    
+    return preview_df
+
+def generate_export_data(df, export_format, filename):
+    """
+    Generate export data in the specified format.
+    """
+    if export_format == "Excel (.xlsx)":
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            df.to_excel(writer, sheet_name='Transformed_Data', index=False)
+        return output.getvalue()
+    
+    elif export_format == "CSV (.csv)":
+        return df.to_csv(index=False).encode('utf-8')
+    
+    else:  # Tab-delimited
+        return df.to_csv(sep='\t', index=False).encode('utf-8')
+
 def clean_length_value(value):
     """
     Clean and extract numeric length value from various formats:
@@ -411,10 +667,14 @@ def create_order_entry_df(results, all_columns):
     Returns:
         DataFrame in Order Entry format matching MasterBubbleUpLookup.xlsx
     """
-    # Define Order Entry columns based on MasterBubbleUpLookup.xlsx
-    # Whip Length (ft) in column D serves as the primary length field, removing redundant Length (ft)
-    # Added Source Pricing column to capture pricing data from source sheets
-    order_entry_columns = [
+    # Get available columns from all processed data
+    available_columns = set()
+    for receptacle_data in results.values():
+        for entry in receptacle_data:
+            available_columns.update(entry.keys())
+    
+    # Default Order Entry columns based on MasterBubbleUpLookup.xlsx
+    default_columns = [
         'Item', 'Qty', 'Receptacle', 'Whip Length (ft)', 'Tail Length (ft)', 
         'Cable Type', 'Color Code', 'Wire Color', 'Phase', 
         'AWG', 'Conduit Size', 'Voltage', 'Connector Type', 'Part Number', 
@@ -423,6 +683,9 @@ def create_order_entry_df(results, all_columns):
         'Source 1 Length', 'Whip Label Source 2', 'Source 2 Length', 
         'Row #', 'Rack #', 'Conductors'
     ]
+    
+    # Allow customization if this is being called from the wizard
+    order_entry_columns = getattr(create_order_entry_df, 'custom_columns', default_columns)
     
     # Create a list to hold rows for the Order Entry format
     order_entry_rows = []
@@ -912,34 +1175,52 @@ def main():
             else:
                 st.dataframe(df_order_entry)
             
-            # Create download options
+            # Download options with wizard
             st.header("Download Options")
             
-            # Order Entry format download
-            order_entry_buffer = io.BytesIO()
-            with pd.ExcelWriter(order_entry_buffer, engine='openpyxl') as writer:
-                transformed_dfs['Order Entry'].to_excel(writer, index=False, sheet_name='Order Entry')
+            col1, col2, col3 = st.columns([1, 1, 1])
             
-            order_entry_buffer.seek(0)
-            st.download_button(
-                label="Download Master Bubble Order Entry Format",
-                data=order_entry_buffer,
-                file_name="MasterBubbleUpLookup-Order_Entry.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
+            with col1:
+                # Order Entry format download
+                order_entry_buffer = io.BytesIO()
+                with pd.ExcelWriter(order_entry_buffer, engine='openpyxl') as writer:
+                    transformed_dfs['Order Entry'].to_excel(writer, index=False, sheet_name='Order Entry')
+                
+                order_entry_buffer.seek(0)
+                st.download_button(
+                    label="Download Master Bubble Format",
+                    data=order_entry_buffer,
+                    file_name="MasterBubbleUpLookup-Order_Entry.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                )
             
-            # PreSalOutputInfo download option
-            presal_buffer = io.BytesIO()
-            with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
-                transformed_dfs['Order Entry'].to_excel(writer, index=False, sheet_name='PreSal Output Info')
+            with col2:
+                # PreSalOutputInfo download option
+                presal_buffer = io.BytesIO()
+                with pd.ExcelWriter(presal_buffer, engine='openpyxl') as writer:
+                    transformed_dfs['Order Entry'].to_excel(writer, index=False, sheet_name='PreSal Output Info')
+                
+                presal_buffer.seek(0)
+                st.download_button(
+                    label="Download PreSalOutputInfo",
+                    data=presal_buffer,
+                    file_name="PreSalOutputInfo.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                )
             
-            presal_buffer.seek(0)
-            st.download_button(
-                label="Download as PreSalOutputInfo",
-                data=presal_buffer,
-                file_name="PreSalOutputInfo.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
+            with col3:
+                if st.button("Custom Export Wizard", type="primary"):
+                    st.session_state.show_wizard = True
+                    st.rerun()
+        
+        # Show export wizard if requested
+        if st.session_state.get('show_wizard', False):
+            render_export_wizard(all_results, set())
+            
+            # Add close wizard button
+            if st.button("Close Wizard"):
+                st.session_state.show_wizard = False
+                st.rerun()
         
         # Show summary for each receptacle type (collapsed by default to prevent browser issues)
         st.header("Summary by Receptacle Type")
