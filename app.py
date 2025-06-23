@@ -119,7 +119,8 @@ def find_receptacles_in_sheet(df, receptacle_patterns, chunk_size=1000):
     # Process in chunks for memory efficiency
     total_rows = len(df)
     
-    # Enhanced pattern matching for receptacles
+    # Compile patterns once for better performance
+    compiled_patterns = {}
     for receptacle in receptacle_patterns:
         # Create multiple search patterns for each receptacle
         search_patterns = [
@@ -131,6 +132,10 @@ def find_receptacles_in_sheet(df, receptacle_patterns, chunk_size=1000):
         ]
         
         pattern_str = '|'.join(search_patterns)
+        compiled_patterns[receptacle] = re.compile(pattern_str, re.IGNORECASE)
+    
+    # Enhanced pattern matching for receptacles
+    for receptacle, compiled_pattern in compiled_patterns.items():
         
         # Process data in chunks
         for start_idx in range(0, total_rows, chunk_size):
@@ -143,9 +148,9 @@ def find_receptacles_in_sheet(df, receptacle_patterns, chunk_size=1000):
                     if chunk[col].isna().all():
                         continue
                     
-                    # Convert to string and search within chunk
+                    # Convert to string and search within chunk using compiled pattern
                     col_data = chunk[col].astype(str)
-                    matches = col_data.str.contains(pattern_str, regex=True, na=False, case=False)
+                    matches = col_data.str.contains(compiled_pattern, regex=True, na=False)
                     
                     if matches.any():
                         matching_rows = chunk[matches].copy()
@@ -1011,8 +1016,45 @@ def create_order_entry_df(results, all_columns):
         # Return empty DataFrame with Order Entry columns
         return {'Order Entry': pd.DataFrame(columns=order_entry_columns)}
 
+def read_excel_efficiently(file, sheet_name=None, chunk_size=10000):
+    """
+    Read Excel files efficiently with memory optimization for large datasets.
+    """
+    try:
+        if isinstance(file, str):
+            # For file paths
+            with pd.ExcelFile(file, engine='openpyxl') as xlsx_file:
+                if sheet_name is None:
+                    sheet_name = xlsx_file.sheet_names[0]
+                
+                # Try to read in chunks if file is large
+                try:
+                    df = pd.read_excel(xlsx_file, sheet_name=sheet_name, engine='openpyxl')
+                    return df
+                except MemoryError:
+                    # Fallback to chunked reading for very large files
+                    st.warning(f"Large file detected. Reading in chunks for better performance.")
+                    chunks = []
+                    for chunk in pd.read_excel(xlsx_file, sheet_name=sheet_name, chunksize=chunk_size):
+                        chunks.append(chunk)
+                    return pd.concat(chunks, ignore_index=True)
+        else:
+            # For uploaded files
+            buffer = io.BytesIO(file.getvalue())
+            with pd.ExcelFile(buffer, engine='openpyxl') as xlsx_file:
+                if sheet_name is None:
+                    sheet_name = xlsx_file.sheet_names[0]
+                
+                df = pd.read_excel(xlsx_file, sheet_name=sheet_name, engine='openpyxl')
+                buffer.close()
+                return df
+                
+    except Exception as e:
+        st.error(f"Error reading Excel file: {str(e)}")
+        return pd.DataFrame()
+
 def process_files(files, receptacle_patterns, progress_bar, status_text):
-    """Process a list of files to find receptacle patterns."""
+    """Process a list of files to find receptacle patterns with performance optimization."""
     all_results = {}
     all_columns = set()
     
@@ -1029,27 +1071,36 @@ def process_files(files, receptacle_patterns, progress_bar, status_text):
             status_text.text(f"Processing {file_name} ({i+1}/{len(files)})")
             
             # Get sheet names from the file
-            sheet_names = get_sheet_names(file)
+            sheet_names = get_sheet_names_from_file(file)
             
             if not sheet_names:
                 st.warning(f"No sheets found in {file_name}")
                 continue
             
-            # Process each sheet in the file
-            for sheet_name in sheet_names:
+            # Process each sheet in the file with memory optimization
+            for sheet_idx, sheet_name in enumerate(sheet_names):
                 try:
-                    # Read the sheet
-                    if isinstance(file, str):
-                        df = pd.read_excel(file, sheet_name=sheet_name)
-                    else:
-                        df = pd.read_excel(file, sheet_name=sheet_name)
+                    status_text.text(f"Processing {file_name} - Sheet {sheet_idx+1}/{len(sheet_names)}: {sheet_name}")
+                    
+                    # Read the sheet efficiently
+                    df = read_excel_efficiently(file, sheet_name)
                     
                     # Skip empty sheets
                     if df.empty:
                         continue
                     
-                    # Find receptacles in sheet
-                    sheet_results = find_receptacles_in_sheet(df, receptacle_patterns)
+                    # Show dataset size info for large files
+                    if len(df) > 5000:
+                        st.info(f"Processing large dataset: {len(df):,} rows × {len(df.columns)} columns")
+                    
+                    # Find receptacles in sheet with adaptive chunking
+                    chunk_size = min(1000, max(100, len(df) // 10)) if len(df) > 10000 else len(df)
+                    sheet_results = find_receptacles_in_sheet(df, receptacle_patterns, chunk_size)
+                    
+                    # Memory cleanup for large datasets
+                    if len(df) > 5000:
+                        del df
+                        gc.collect()
                     
                     # Add sheet info to results
                     for receptacle, rows in sheet_results.items():
