@@ -690,8 +690,8 @@ def create_order_entry_df(results, all_columns):
         'Row #', 'Rack #', 'Conductors'
     ]
     
-    # Allow customization if this is being called from the wizard
-    order_entry_columns = getattr(create_order_entry_df, 'custom_columns', default_columns)
+    # Use default columns for consistent structure
+    order_entry_columns = default_columns
     
     # Create a list to hold rows for the Order Entry format
     order_entry_rows = []
@@ -936,9 +936,9 @@ def create_order_entry_df(results, all_columns):
                 try:
                     whip_length_val = new_row.get('Whip Length (ft)', '')
                     length_ft = int(float(whip_length_val)) if whip_length_val else 0
-                    unit_price = length_ft * 1.05  # Sample price calculation
+                    unit_price = calculate_whip_price(receptacle, length_ft, new_row.get('AWG', '12'), new_row.get('Conduit Size', '3/4'))
                     new_row['Price Each'] = f"{unit_price:.2f}"
-                    new_row['Total Price'] = f"{unit_price * int(new_row['Qty']):.2f}"
+                    new_row['Total Price'] = f"{unit_price * int(new_row.get('Qty', 1)):.2f}"
                 except:
                     new_row['Price Each'] = "0.00"
                     new_row['Total Price'] = "0.00"
